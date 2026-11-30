@@ -4,17 +4,17 @@ Dory is a small self-hosted translation API: a Go service plus a static site, pa
 
 The public site is a landing page (an original cartoon fish, API examples, a try-it box). Operators use `/admin` on the API host for tokens, usage, a country map, and runtime controls.
 
-Hostnames in this repository are placeholders (`dory.example.com`, `dory-api.example.com`).
+The UI is `dory.hyperreader.eu`. The API is `dory-api.hyperreader.eu`.
 
 ## Layout
 
 CoGS expects the app at the repository root: `cogs.app.toml`, `cmd/app`, `migrations/`, `public/`, `wrangler.toml`, `package.json`. `deploy_mode` is `pull`: a push to `main` builds the UI on Cloudflare Workers Builds, then CoGS builds and swaps the API for that commit. Pull mode needs the host's one-time Workers Builds GitHub App (`docs/deploy.md` in CoGS).
 
 ```bash
-cogs add irgipaulius/dory --mode pull --zone example.com --page dory
+cogs add irgipaulius/dory --mode pull --zone hyperreader.eu --page dory
 ```
 
-The committed `git_repo` stays `owner/dory`. `cogs add` rewrites the host copy of `cogs.app.toml` (zone, page, git repo). It does not rewrite the committed `wrangler.toml`. Validate requires that file's route to equal `page_subdomain.zone`. A host on another zone needs a commit whose route matches, then a fresh add if the first install never passed validate.
+The committed `git_repo` stays `owner/dory`. `cogs add` rewrites the host copy of `cogs.app.toml` (zone, page, git repo). It does not rewrite `wrangler.toml`, and validate requires that file's route to equal `page_subdomain.zone`. Both are `dory.hyperreader.eu`.
 
 Models are the Helsinki-NLP Opus-MT Marian zips (CC-BY 4.0), converted on the host to CTranslate2 int8. The catalog is `scripts/models.tsv`.
 
@@ -52,7 +52,7 @@ The worker is one process on `data/engine/worker.sock`, niced, with 1 intra-thre
 Anonymous try-it is on by default: 10 requests and 2 000 characters an hour per IP, one string at a time. Friends request a token; approving one shows the secret once.
 
 ```bash
-curl -s https://dory-api.example.com/v1/translate \
+curl -s https://dory-api.hyperreader.eu/v1/translate \
   -H 'Authorization: Bearer TOKEN' \
   -H 'content-type: application/json' \
   -d '{"q":"Schöner Platz zum frei stehen.","source":"de","target":"en"}'

@@ -45,15 +45,15 @@
   <h1>Dory</h1>
   <p>A small translation API. Source language is detected. The default target is English. Text that is already in the target language comes back unchanged.</p>
   <div class="card">
-    <p>Base URL: <code id="base">https://dory-api.example.com</code></p>
+    <p>Base URL: <code id="base">https://dory-api.hyperreader.eu</code></p>
     <p>Auth header: <code>Authorization: Bearer &lt;token&gt;</code></p>
     <p>The try-it box below is anonymous and tightly limited. Programmatic use needs a token. Ask for one with the form, then open <a href="/admin">/admin</a> if you run the host. Human docs live at <a href="/docs">/docs</a>.</p>
-    <pre id="curl">curl -s https://dory-api.example.com/v1/detect \
+    <pre id="curl">curl -s https://dory-api.hyperreader.eu/v1/detect \
   -H 'authorization: Bearer TOKEN' \
   -H 'content-type: application/json' \
   -d '{"text":"Hallo Welt"}'
 
-curl -s https://dory-api.example.com/v1/translate \
+curl -s https://dory-api.hyperreader.eu/v1/translate \
   -H 'Authorization: Bearer TOKEN' \
   -H 'content-type: application/json' \
   -d '{"q":"Hallo Welt","source":"auto","target":"en"}'</pre>
@@ -84,12 +84,12 @@ const api = (cfg.api || "").replace(/\/$/, "");
 const base = document.getElementById("base");
 if (api) base.textContent = api;
 document.getElementById("curl").textContent =
-`curl -s ${api || "https://dory-api.example.com"}/v1/detect \\
+`curl -s ${api || "https://dory-api.hyperreader.eu"}/v1/detect \\
   -H 'Authorization: Bearer TOKEN' \\
   -H 'content-type: application/json' \\
   -d '{"text":"Hallo Welt"}'
 
-curl -s ${api || "https://dory-api.example.com"}/v1/translate \\
+curl -s ${api || "https://dory-api.hyperreader.eu"}/v1/translate \\
   -H 'Authorization: Bearer TOKEN' \\
   -H 'content-type: application/json' \\
   -d '{"q":"Hallo Welt","source":"auto","target":"en"}'`;

@@ -1,9 +1,8 @@
 # Dory: pull mode. Workers Builds ships the UI; CoGS builds and swaps the API.
-# Hostnames here are placeholders. `cogs add --zone/--page` rewrites the host
-# copy of this file. The committed wrangler route must still match this zone.
+# The committed wrangler route must equal page_subdomain.zone.
 name = "dory"
 kind = "split"
-zone = "example.com"
+zone = "hyperreader.eu"
 page_subdomain = "dory"
 api_subdomain = "dory-api"
 bind_host = "127.0.0.1"

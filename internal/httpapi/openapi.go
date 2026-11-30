@@ -7,7 +7,7 @@ const openAPISpec = `{
     "version": "1.0.0",
     "description": "Self-hosted translation API. Send Authorization: Bearer <token>. Anonymous calls are limited to the try-it box."
   },
-  "servers": [{ "url": "https://dory-api.example.com" }],
+  "servers": [{ "url": "https://dory-api.hyperreader.eu" }],
   "paths": {
     "/health": {"get": {"summary": "Liveness. 200 even while the engine is building.", "responses": {"200": {"description": "ok"}}}},
     "/v1/translate": {"post": {"summary": "Translate a string or a batch of up to 32 strings.", "responses": {"200": {"description": "translations"}, "401": {"description": "token"}, "429": {"description": "quota"}, "503": {"description": "engine"}}}},
