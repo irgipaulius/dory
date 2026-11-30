@@ -25,7 +25,7 @@ app serve -env .env
 app migrate -env .env
 ```
 
-CoGS writes `COGS_LISTEN`, `COGS_DB_PATH`, `COGS_SESSION_SECRET`, and the public URLs. On first boot Dory appends `DORY_ADMIN_USER` (default `admin`), `DORY_ADMIN_PASSWORD_HASH`, and `DORY_INTERNAL_TOKEN` when they are missing, and logs the new password and internal token once. Nothing after that boot prints them again.
+CoGS writes `COGS_LISTEN`, `COGS_DB_PATH`, `COGS_SESSION_SECRET`, and the public URLs. On first boot Dory appends `DORY_ADMIN_USER` (default `admin`), `DORY_ADMIN_PASSWORD_HASH`, `DORY_INTERNAL_TOKEN`, and `DORY_TOKEN_KEY` when they are missing, and logs the new password and internal token once. The token key is never logged. Nothing after that boot prints secrets again.
 
 `GET /health` returns 200 as soon as the process is up. The body reports `models_ready` and `engine` (`building`, `ready`, or `error`). CoGS swaps the release on that 200. It does not wait for the compiler.
 
@@ -46,10 +46,13 @@ The worker is one process, `data/engine/dory-engine`, on `data/engine/worker.soc
 | GET | `/health` | none |
 | GET | `/`, `/docs`, `/openapi.json` | none |
 | POST | `/v1/translate`, `/v1/detect`, GET `/v1/languages` | token, internal token, or anonymous try-it |
-| POST | `/v1/access-requests` | anonymous, rate limited |
+| POST | `/v1/access-requests` | anonymous, rate limited. The response includes a one-time `secret` and `status_url` |
+| GET | `/v1/access-requests/{id}/{secret}` | the bookmarkable status link: pending, denied, or approved. The token is returned on the first approved read only |
 | GET | `/admin`, `/admin/api/*` | admin session; mutating calls also send `X-CSRF-Token` |
+| PATCH | `/admin/api/tokens/{id}` | set `req_per_min`, `daily_char_quota`, `monthly_char_quota` (0 = use defaults) |
+| GET | `/admin/api/tokens/{id}/reveal` | view the plaintext token (encrypted at rest). Older hash-only tokens need a rotate first |
 
-Anonymous try-it is on by default: 10 requests and 2 000 characters an hour per IP, one string at a time. Friends request a token; approving one shows the secret once.
+Anonymous try-it is on by default: 10 requests and 2 000 characters an hour per IP, one string at a time. Friends request a token and get a status link to bookmark. Approving a request (or creating a token in admin) stores the secret encrypted at rest so an operator can reveal it later. The status link returns the token once, on the first approved read.
 
 ```bash
 curl -s https://dory.hyperreader.eu/v1/translate \
