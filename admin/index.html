@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dory admin</title>
+<style>
+  body { margin:0; font:16px/1.45 ui-sans-serif, system-ui, sans-serif; color:#142033; background:#f6f7fb; }
+  header, main { max-width:980px; margin:0 auto; padding:16px; }
+  h1 { margin:0; }
+  nav button, button { font:inherit; margin:0 6px 6px 0; }
+  section { background:#fff; border-radius:12px; padding:14px; margin:12px 0; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:4px 6px; border-bottom:1px solid #e4e7ef; vertical-align:top; }
+  input, textarea, select { font:inherit; width:100%; margin:4px 0 8px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .hide { display:none; }
+  canvas { width:100%; height:280px; background:#e7f2fb; border-radius:8px; }
+  pre { white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dory admin</h1>
+  <p id="who"></p>
+</header>
+<main>
+  <section id="login">
+    <h2>Sign in</h2>
+    <input id="user" placeholder="user" autocomplete="username">
+    <input id="pass" placeholder="password" type="password" autocomplete="current-password">
+    <button id="signin" type="button">Sign in</button>
+    <p id="loginerr"></p>
+  </section>
+  <div id="app" class="hide">
+    <nav>
+      <button type="button" data-tab="usage">Usage</button>
+      <button type="button" data-tab="map">Map</button>
+      <button type="button" data-tab="tokens">Tokens</button>
+      <button type="button" data-tab="requests">Requests</button>
+      <button type="button" data-tab="log">Log</button>
+      <button type="button" data-tab="settings">Settings</button>
+      <button type="button" data-tab="engine">Engine</button>
+      <button id="signout" type="button">Sign out</button>
+    </nav>
+    <section id="usage"><h2>Usage</h2><div id="usagebody"></div></section>
+    <section id="map" class="hide"><h2>Countries</h2><p>Country codes come from CF-IPCountry and only when CF-Ray is present. Local calls are LOCAL.</p><canvas id="chart" width="900" height="280"></canvas><div id="mapbody"></div></section>
+    <section id="tokens" class="hide"><h2>Tokens</h2><div class="row"><input id="tname" placeholder="name"><input id="tnote" placeholder="note"></div><button id="tcreate" type="button">Create</button><pre id="tsecret"></pre><div id="tlist"></div></section>
+    <section id="requests" class="hide"><h2>Access requests</h2><div id="rlist"></div></section>
+    <section id="log" class="hide"><h2>Recent requests</h2><p>Text is not stored unless the privacy toggle is on, and then only until its TTL.</p><div id="logbody"></div></section>
+    <section id="settings" class="hide"><h2>Settings</h2><p>A 4-core host should keep worker threads at 1. Raising them is an operator choice.</p><form id="sform"></form><button id="ssave" type="button">Save</button></section>
+    <section id="engine" class="hide"><h2>Engine</h2><pre id="eng"></pre></section>
+  </div>
+</main>
+<script>
+let csrf = "";
+const $ = (id) => document.getElementById(id);
+async function api(path, opt) {
+  opt = opt || {};
+  opt.headers = Object.assign({"content-type":"application/json"}, opt.headers || {});
+  if (csrf && opt.method && opt.method !== "GET") opt.headers["X-CSRF-Token"] = csrf;
+  const res = await fetch(path, opt);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw body;
+  return body;
+}
+async function boot() {
+  try {
+    const me = await api("/admin/api/me");
+    csrf = me.csrf;
+    $("login").classList.add("hide");
+    $("app").classList.remove("hide");
+    $("who").textContent = me.user;
+    load("usage");
+  } catch (e) { /* signed out */ }
+}
+document.querySelectorAll("nav button[data-tab]").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("#app section").forEach(s => s.classList.add("hide"));
+    $(btn.dataset.tab).classList.remove("hide");
+    load(btn.dataset.tab);
+  };
+});
+$("signin").onclick = async () => {
+  try {
+    const body = await api("/admin/login", {method:"POST", body: JSON.stringify({user:$("user").value, password:$("pass").value})});
+    csrf = body.csrf;
+    $("loginerr").textContent = "";
+    boot();
+  } catch (e) { $("loginerr").textContent = (e.error && e.error.message) || "sign-in failed"; }
+};
+$("signout").onclick = async () => { await api("/admin/logout", {method:"POST", body:"{}"}); location.reload(); };
+async function load(tab) {
+  if (tab === "usage") {
+    const u = await api("/admin/api/usage");
+    $("usagebody").innerHTML = "<table><tr><th>Day</th><th>Requests</th><th>Chars</th><th>Hits</th></tr>" +
+      u.days.map(d => `<tr><td>${d.day}</td><td>${d.requests}</td><td>${d.chars}</td><td>${d.hits}</td></tr>`).join("") + "</table>";
+  }
+  if (tab === "map") {
+    const c = await api("/admin/api/countries");
+    draw(c.countries || []);
+    $("mapbody").innerHTML = "<table><tr><th>Country</th><th>Requests</th></tr>" +
+      (c.countries||[]).map(x => `<tr><td>${x.country}</td><td>${x.n}</td></tr>`).join("") + "</table>";
+  }
+  if (tab === "tokens") {
+    const t = await api("/admin/api/tokens");
+    $("tlist").innerHTML = "<table><tr><th>Prefix</th><th>Name</th><th>Enabled</th><th></th></tr>" +
+      t.tokens.map(x => `<tr><td>${x.prefix}…</td><td>${x.name}</td><td>${x.enabled}</td><td>
+        <button data-revoke="${x.id}">Revoke</button>
+        <button data-rotate="${x.id}">Rotate</button></td></tr>`).join("") + "</table>";
+    $("tlist").querySelectorAll("button").forEach(b => b.onclick = async () => {
+      if (b.dataset.revoke) await api("/admin/api/tokens/"+b.dataset.revoke+"/revoke", {method:"POST", body:"{}"});
+      if (b.dataset.rotate) {
+        const out = await api("/admin/api/tokens/"+b.dataset.rotate+"/rotate", {method:"POST", body:"{}"});
+        $("tsecret").textContent = "New token (shown once): " + out.token;
+      }
+      load("tokens");
+    });
+  }
+  if (tab === "requests") {
+    const r = await api("/admin/api/requests");
+    $("rlist").innerHTML = (r.requests||[]).map(x => `<p><b>${x.name}</b> (${x.status}) ${x.note||""} ${x.contact||""}
+      ${x.status==="pending" ? `<button data-yes="${x.id}">Approve</button> <button data-no="${x.id}">Deny</button>` : ""}</p>`).join("");
+    $("rlist").querySelectorAll("button").forEach(b => b.onclick = async () => {
+      const id = b.dataset.yes || b.dataset.no;
+      const path = "/admin/api/requests/"+id+"/"+(b.dataset.yes?"approve":"deny");
+      const out = await api(path, {method:"POST", body:"{}"});
+      if (out.token) $("tsecret").textContent = "Approved token (shown once): " + out.token + " claim " + out.claim_url;
+      load("requests");
+    });
+  }
+  if (tab === "log") {
+    const l = await api("/admin/api/log");
+    $("logbody").textContent = JSON.stringify(l.entries, null, 2);
+  }
+  if (tab === "settings") {
+    const s = await api("/admin/api/settings");
+    const form = $("sform");
+    form.innerHTML = "";
+    Object.keys(s.settings).forEach(k => {
+      const lab = document.createElement("label");
+      lab.textContent = k;
+      const input = document.createElement("input");
+      input.name = k;
+      input.value = s.settings[k];
+      lab.appendChild(input);
+      form.appendChild(lab);
+    });
+  }
+  if (tab === "engine") {
+    $("eng").textContent = JSON.stringify(await api("/admin/api/engine"), null, 2);
+  }
+}
+$("tcreate").onclick = async () => {
+  const out = await api("/admin/api/tokens", {method:"POST", body: JSON.stringify({name:$("tname").value, note:$("tnote").value})});
+  $("tsecret").textContent = "Token (shown once): " + out.token;
+  load("tokens");
+};
+$("ssave").onclick = async () => {
+  const body = {};
+  $("sform").querySelectorAll("input").forEach(el => body[el.name] = el.value);
+  await api("/admin/api/settings", {method:"PATCH", body: JSON.stringify(body)});
+  load("settings");
+};
+const dots = {DE:[10,50], FR:[2,52], ES:[-4,60], IT:[12,58], NL:[5,48], PT:[-8,62], PL:[19,48], US:[-100,40], GB:[-2,54], LOCAL:[0,0]};
+function draw(rows) {
+  const c = $("chart");
+  const g = c.getContext("2d");
+  g.clearRect(0,0,c.width,c.height);
+    const max = Math.max(1, ...rows.map(r => r.n));
+  rows.forEach(r => {
+    const p = dots[r.country] || [((r.country.charCodeAt(0)||40)-70), 30];
+    const x = (p[0] + 180) * (c.width/360);
+    const y = (90 - p[1]) * (c.height/180);
+    g.beginPath();
+    g.fillStyle = "#2f6fed";
+    g.arc(x, y, 6 + 18*(r.n/max), 0, Math.PI*2);
+    g.fill();
+    g.fillStyle = "#142033";
+    g.fillText(r.country+" "+r.n, x+8, y);
+  });
+}
+boot();
+</script>
+</body>
+</html>

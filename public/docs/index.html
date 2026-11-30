@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dory API docs</title>
+<style>
+  body { margin:0; font:18px/1.5 Georgia, serif; color:#14324f; background:#f4f8fc; }
+  main { max-width:760px; margin:0 auto; padding:32px 20px 64px; }
+  code, pre { font-family: ui-monospace, monospace; }
+  pre { background:#14324f; color:#e7f4ff; padding:12px; border-radius:10px; overflow:auto; }
+  a { color:#184a9c; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="/">Dory</a></p>
+  <h1>API</h1>
+  <p>JSON in, JSON out, UTF-8. Send <code>Authorization: Bearer &lt;token&gt;</code>. The machine-readable spec is <a href="/openapi.json">/openapi.json</a>.</p>
+  <h2>Translate</h2>
+  <pre>POST /v1/translate
+{"q":"Hallo Welt","source":"auto","target":"en"}
+{"q":["Hallo","Bonjour"],"source":"auto","target":"en"}</pre>
+  <p><code>q</code> is a string or an array of up to 32 strings. <code>source</code> defaults to <code>auto</code>. <code>target</code> defaults to <code>en</code>. A cache hit sends <code>X-Dory-Cache: hit</code>.</p>
+  <h2>Detect</h2>
+  <pre>POST /v1/detect
+{"text":"Hallo Welt"}</pre>
+  <h2>Languages</h2>
+  <pre>GET /v1/languages</pre>
+  <h2>Errors</h2>
+  <p><code>{"error":{"code":"...","message":"..."}}</code> with 400, 401, 403, 404, 413, 429, or 503. 429 and 503 include <code>Retry-After</code>.</p>
+  <p>Operators sign in at <a href="/admin">/admin</a> on the API host.</p>
+</main>
+</body>
+</html>

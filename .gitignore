@@ -1,0 +1,12 @@
+.env
+data/
+*.db
+*.db-*
+*.db-journal
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+dist/
+.DS_Store
+*.part
