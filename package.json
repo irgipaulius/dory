@@ -1,7 +1,0 @@
-{
-  "name": "dory-ui",
-  "private": true,
-  "scripts": {
-    "build": "node scripts/write-config.js"
-  }
-}

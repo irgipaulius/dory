@@ -8,6 +8,20 @@ import (
 	"github.com/irgipaulius/dory/internal/paths"
 )
 
+// MascotRel is the optional logo and favicon image operators drop into the repo.
+const MascotRel = "web/mascot.png"
+
+const placeholderIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Dory">
+  <rect width="64" height="64" rx="16" fill="#14324f"/>
+  <text x="32" y="44" text-anchor="middle" font-size="28" font-family="Georgia, serif" fill="#e7f4ff">Aa</text>
+</svg>`
+
+func mascotFile() (string, bool) {
+	p := paths.Asset(MascotRel)
+	_, err := os.Stat(p)
+	return p, err == nil
+}
+
 func (s *Server) landing(w http.ResponseWriter, _ *http.Request) {
 	s.file(w, "public/index.html", "text/html; charset=utf-8")
 }
@@ -33,20 +47,49 @@ func (s *Server) adminAsset(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) favicon(w http.ResponseWriter, _ *http.Request) {
-	s.file(w, "public/favicon.svg", "image/svg+xml")
+func (s *Server) mascot(w http.ResponseWriter, _ *http.Request) {
+	s.icon(w)
 }
 
-func (s *Server) faviconIco(w http.ResponseWriter, _ *http.Request) {
-	s.file(w, "public/favicon.ico", "image/x-icon")
+func (s *Server) favicon(w http.ResponseWriter, _ *http.Request) {
+	s.icon(w)
+}
+
+func (s *Server) icon(w http.ResponseWriter) {
+	if path, ok := mascotFile(); ok {
+		b, err := os.ReadFile(path)
+		if err == nil {
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(b)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	_, _ = w.Write([]byte(placeholderIcon))
 }
 
 func (s *Server) configJS(w http.ResponseWriter, _ *http.Request) {
-	payload, _ := json.Marshal(map[string]string{"api": s.APIOrigin, "page": s.PageOrigin})
+	origin := s.publicOrigin()
+	_, hasMascot := mascotFile()
+	payload, _ := json.Marshal(map[string]any{"api": origin, "page": origin, "mascot": hasMascot})
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 	_, _ = w.Write([]byte("window.DORY_CONFIG="))
 	_, _ = w.Write(payload)
 	_, _ = w.Write([]byte(";\n"))
+}
+
+func (s *Server) publicOrigin() string {
+	if o := trimOrigin(s.PageOrigin); o != "" {
+		return o
+	}
+	return trimOrigin(s.APIOrigin)
+}
+
+func trimOrigin(s string) string {
+	for len(s) > 0 && s[len(s)-1] == '/' {
+		s = s[:len(s)-1]
+	}
+	return s
 }
 
 func (s *Server) openAPI(w http.ResponseWriter, _ *http.Request) {

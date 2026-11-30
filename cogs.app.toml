@@ -1,16 +1,14 @@
-# Dory: pull mode. Workers Builds ships the UI; CoGS builds and swaps the API.
-# The committed wrangler route must equal page_subdomain.zone.
+# Dory: one hostname. The Go process serves the landing page, admin, and API.
+# CoGS builds and swaps the backend from the deploy branch.
 name = "dory"
-kind = "split"
+kind = "combined"
 zone = "hyperreader.eu"
 page_subdomain = "dory"
-api_subdomain = "dory-api"
 bind_host = "127.0.0.1"
 port = 18810
 pages_dir = "public"
-worker_name = "cogs-dory"
 tunnel_name = "cogs-dory"
-deploy_mode = "pull"
+deploy_mode = "push"
 deploy_branch = "main"
 git_repo = "owner/dory"
 max_upload_bytes = 1048576

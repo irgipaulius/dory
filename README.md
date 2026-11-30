@@ -2,19 +2,19 @@
 
 Dory is a small self-hosted translation API: a Go service plus a static site, packaged as one [CoGS](https://github.com/irgipaulius/cogs) app. Opus-MT models run in a local CTranslate2 process. The default target is English. Language detection stays in Go. Text that is already in the target language is returned unchanged.
 
-The public site is a landing page (an original cartoon fish, API examples, a try-it box). Operators use `/admin` on the API host for tokens, usage, a country map, and runtime controls.
+The public site is a landing page (API examples and a try-it box). Operators use `/admin` on the same host for tokens, usage, a country map, and runtime controls.
 
-The UI is `dory.hyperreader.eu`. The API is `dory-api.hyperreader.eu`.
+Everything is served on `dory.hyperreader.eu`: `GET /` is the landing page, `GET /admin` is the admin panel, and `POST /v1/...` is the API. Optional branding: put a PNG at `web/mascot.png` and it becomes the logo and the favicon. Without that file, the page shows a plain "Aa" placeholder.
 
 ## Layout
 
-CoGS expects the app at the repository root: `cogs.app.toml`, `cmd/app`, `migrations/`, `public/`, `wrangler.toml`, `package.json`. `deploy_mode` is `pull`: a push to `main` builds the UI on Cloudflare Workers Builds, then CoGS builds and swaps the API for that commit. Pull mode needs the host's one-time Workers Builds GitHub App (`docs/deploy.md` in CoGS).
+CoGS expects the app at the repository root: `cogs.app.toml`, `cmd/app`, `migrations/`, `public/`. `kind` is `combined` and `deploy_mode` is `push`: one hostname, and CoGS builds and swaps the Go process (which serves the UI and the API). Dashboard Redeploy/Retry fetches the tip of `main`.
 
 ```bash
 cogs add irgipaulius/dory --mode pull --zone hyperreader.eu --page dory
 ```
 
-The committed `git_repo` stays `owner/dory`. `cogs add` rewrites the host copy of `cogs.app.toml` (zone, page, git repo). It does not rewrite `wrangler.toml`, and validate requires that file's route to equal `page_subdomain.zone`. Both are `dory.hyperreader.eu`.
+The committed `git_repo` stays `owner/dory`. `cogs add` rewrites the host copy of `cogs.app.toml` (zone, page, git repo).
 
 Models are published CTranslate2 conversions of Helsinki-NLP Opus-MT (CC-BY 4.0). The catalog is `scripts/models.tsv`.
 
@@ -52,7 +52,7 @@ The worker is one process, `data/engine/dory-engine`, on `data/engine/worker.soc
 Anonymous try-it is on by default: 10 requests and 2 000 characters an hour per IP, one string at a time. Friends request a token; approving one shows the secret once.
 
 ```bash
-curl -s https://dory-api.hyperreader.eu/v1/translate \
+curl -s https://dory.hyperreader.eu/v1/translate \
   -H 'Authorization: Bearer TOKEN' \
   -H 'content-type: application/json' \
   -d '{"q":"Schöner Platz zum frei stehen.","source":"de","target":"en"}'
