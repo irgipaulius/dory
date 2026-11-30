@@ -149,7 +149,7 @@ build_ct2() {
 	fi
 	if [ ! -d "$src/.git" ]; then
 		rm -rf "$src"
-		git clone --depth 1 --branch "$CT2_TAG" "$CT2_URL" "$src"
+		git clone --depth 1 --recurse-submodules --branch "$CT2_TAG" "$CT2_URL" "$src"
 	fi
 	rev=$(git -C "$src" rev-parse HEAD)
 	case "$rev" in
@@ -168,7 +168,7 @@ build_ct2() {
 		-DWITH_OPENBLAS=ON \
 		-DWITH_RUY=OFF \
 		-DOPENMP_RUNTIME=COMP \
-		-DBUILD_CLI=ON \
+		-DBUILD_CLI=OFF \
 		-DBUILD_TESTS=OFF \
 		-DWITH_CUDA=OFF \
 		-DENABLE_CPU_DISPATCH=ON
