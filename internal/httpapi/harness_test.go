@@ -133,6 +133,7 @@ func httpapiServer(q *queries.DB, eng engine.Translator, hash string) *Server {
 		SessionSecret: []byte("test-session-secret-32bytes!!"),
 		AdminUser:     "admin", AdminHash: hash,
 		InternalToken: "internal-test-token",
+		TokenKey:      "test-token-key-do-not-use-in-prod",
 		AnonDefault:   true, MaxBody: 1 << 20,
 	})
 }

@@ -19,12 +19,14 @@ type Secrets struct {
 	AdminUser     string
 	AdminHash     string
 	InternalToken string
+	TokenKey      string
 	AnonEnabled   bool
 }
 
-// Ensure appends DORY_ADMIN_USER, DORY_ADMIN_PASSWORD_HASH and
-// DORY_INTERNAL_TOKEN when they are missing. Generated plaintext is logged
-// once at info and is not written back.
+// Ensure appends DORY_ADMIN_USER, DORY_ADMIN_PASSWORD_HASH,
+// DORY_INTERNAL_TOKEN and DORY_TOKEN_KEY when they are missing. Generated
+// admin passwords and the internal token are logged once at info and are not
+// written back. The token key is never logged.
 func Ensure(path string) (Secrets, error) {
 	vals, err := readEnv(path)
 	if err != nil {
@@ -60,9 +62,18 @@ func Ensure(path string) (Secrets, error) {
 		token = generatedToken
 		add["DORY_INTERNAL_TOKEN"] = token
 	}
+	key := vals["DORY_TOKEN_KEY"]
+	if key == "" || key == "change-me" {
+		key, err = randomToken(32)
+		if err != nil {
+			return Secrets{}, err
+		}
+		add["DORY_TOKEN_KEY"] = key
+	}
 	if err := appendMissing(path, add); err != nil {
 		return Secrets{}, err
 	}
+	_ = os.Chmod(path, 0o600)
 	if generatedPassword != "" {
 		slog.Info("generated admin password", "user", user, "password", generatedPassword)
 	}
@@ -73,7 +84,7 @@ func Ensure(path string) (Secrets, error) {
 	if v, ok := vals["DORY_ANON_ENABLED"]; ok && (v == "0" || strings.EqualFold(v, "false")) {
 		anon = false
 	}
-	return Secrets{AdminUser: user, AdminHash: hash, InternalToken: token, AnonEnabled: anon}, nil
+	return Secrets{AdminUser: user, AdminHash: hash, InternalToken: token, TokenKey: key, AnonEnabled: anon}, nil
 }
 
 func randomToken(n int) (string, error) {

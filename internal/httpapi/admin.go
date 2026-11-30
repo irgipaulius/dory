@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -134,6 +135,7 @@ func publicToken(t queries.Token) map[string]any {
 		"req_per_min": t.ReqPerMin, "daily_char_quota": t.DailyQuota, "monthly_char_quota": t.MonthlyQuota,
 		"allowed_targets": t.AllowedTargets, "allowed_origins": t.AllowedOrigins,
 		"last_used_at": t.LastUsedAt, "last_used_country": t.LastUsedCountry,
+		"revealable": t.Revealable(),
 	}
 }
 
@@ -179,11 +181,76 @@ func (s *Server) adminRotate(w http.ResponseWriter, r *http.Request) {
 	}
 	plain = "dory_" + plain
 	prefix := tokenPrefix(plain)
-	if err := s.DB.RotateToken(r.Context(), r.PathValue("id"), prefix, queries.HashSecret(plain)); err != nil {
+	nonce, box, err := s.boxSecret(plain)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "unavailable", "could not seal token", 0)
+		return
+	}
+	if err := s.DB.RotateToken(r.Context(), r.PathValue("id"), prefix, queries.HashSecret(plain), nonce, box); err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "token not found", 0)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"token": plain, "prefix": prefix})
+}
+
+func (s *Server) adminPatchToken(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	var body struct {
+		ReqPerMin    *int `json:"req_per_min"`
+		DailyQuota   *int `json:"daily_char_quota"`
+		MonthlyQuota *int `json:"monthly_char_quota"`
+	}
+	if readBody(w, r, 1<<16, &body) != 0 {
+		return
+	}
+	cur, err := s.DB.TokenByID(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not_found", "token not found", 0)
+		return
+	}
+	if body.ReqPerMin != nil {
+		cur.ReqPerMin = *body.ReqPerMin
+	}
+	if body.DailyQuota != nil {
+		cur.DailyQuota = *body.DailyQuota
+	}
+	if body.MonthlyQuota != nil {
+		cur.MonthlyQuota = *body.MonthlyQuota
+	}
+	if err := s.DB.UpdateTokenQuotas(r.Context(), cur.ID, cur.ReqPerMin, cur.DailyQuota, cur.MonthlyQuota); err != nil {
+		writeErr(w, http.StatusInternalServerError, "unavailable", "could not update token", 0)
+		return
+	}
+	cur, err = s.DB.TokenByID(r.Context(), cur.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "unavailable", "could not load token", 0)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"record": publicToken(cur)})
+}
+
+func (s *Server) adminRevealToken(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	cur, err := s.DB.TokenByID(r.Context(), id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not_found", "token not found", 0)
+		return
+	}
+	plain, err := s.openBox(cur.Nonce, cur.Box)
+	_ = s.DB.InsertAudit(r.Context(), s.AdminUser, "token.reveal", id, "")
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"revealable": false,
+			"message":    "rotate to make viewable",
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"revealable": true, "token": plain})
 }
 
 func (s *Server) adminListRequests(w http.ResponseWriter, r *http.Request) {
@@ -206,12 +273,20 @@ func (s *Server) adminApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	cur, _, _, _, err := s.DB.GetAccessRequest(r.Context(), id)
+	cur, err := s.DB.GetAccessRequest(r.Context(), id)
 	if err != nil || cur.Status != "pending" {
 		writeErr(w, http.StatusNotFound, "not_found", "pending request not found", 0)
 		return
 	}
-	plain, row, err := s.newToken(tokenInput{Name: cur.Name, Note: cur.Note})
+	var body tokenInput
+	if r.ContentLength != 0 {
+		if readBody(w, r, 1<<16, &body) != 0 {
+			return
+		}
+	}
+	body.Name = fallback(body.Name, cur.Name)
+	body.Note = fallback(body.Note, cur.Note)
+	plain, row, err := s.newToken(body)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "unavailable", "could not create token", 0)
 		return
@@ -220,25 +295,15 @@ func (s *Server) adminApprove(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "unavailable", "could not store token", 0)
 		return
 	}
-	claim, err := randomHex(24)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "unavailable", "could not seal token", 0)
-		return
-	}
-	nonce, box, err := seal(claim, plain)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "unavailable", "could not seal token", 0)
-		return
-	}
-	if err := s.DB.DecideAccessRequest(r.Context(), id, "approved", row.ID, nonce, box); err != nil {
+	if err := s.DB.DecideAccessRequest(r.Context(), id, "approved", row.ID, "", ""); err != nil {
 		writeErr(w, http.StatusConflict, "bad_request", "request is no longer pending", 0)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"token":     plain,
-		"prefix":    row.Prefix,
-		"token_id":  row.ID,
-		"claim_url": "/v1/claim/" + id + "/" + claim,
+		"token":    plain,
+		"prefix":   row.Prefix,
+		"token_id": row.ID,
+		"record":   publicToken(row),
 	})
 }
 
@@ -347,8 +412,14 @@ func (s *Server) createAccess(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "unavailable", "could not store request", 0)
 		return
 	}
+	secret, err := randomHex(24)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "unavailable", "could not store request", 0)
+		return
+	}
 	if err := s.DB.InsertAccessRequest(r.Context(), queries.AccessRequest{
 		ID: id, Name: body.Name, Note: body.Note, Contact: body.Contact,
+		StatusSecretHash: queries.HashSecret(secret),
 	}); err != nil {
 		writeErr(w, http.StatusInternalServerError, "unavailable", "could not store request", 0)
 		return
@@ -357,30 +428,44 @@ func (s *Server) createAccess(w http.ResponseWriter, r *http.Request) {
 		Kind: "anon", Country: countryOf(r), ClientHash: p.ClientHash,
 		Path: "/v1/access-requests", Status: http.StatusCreated, Chars: 1,
 	})
-	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "status": "pending"})
+	statusURL := "/v1/access-requests/" + id + "/" + secret
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"id": id, "status": "pending", "secret": secret, "status_url": statusURL,
+	})
 }
 
-func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
+func (s *Server) accessStatus(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	secret := r.PathValue("secret")
-	_, nonce, box, used, err := s.DB.GetAccessRequest(r.Context(), id)
-	if err != nil || used || nonce == "" || box == "" {
-		writeErr(w, http.StatusNotFound, "not_found", "claim is invalid or already used", 0)
+	cur, err := s.DB.GetAccessRequest(r.Context(), id)
+	if err != nil || cur.StatusSecretHash == "" || !constEq(cur.StatusSecretHash, queries.HashSecret(secret)) {
+		writeErr(w, http.StatusNotFound, "not_found", "status link is invalid", 0)
 		return
 	}
-	plain, err := openSeal(secret, nonce, box)
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "not_found", "claim is invalid or already used", 0)
-		return
+	switch cur.Status {
+	case "denied":
+		writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "denied"})
+	case "approved":
+		if cur.RevealUsed {
+			writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "approved"})
+			return
+		}
+		plain, err := s.openStoredToken(r.Context(), cur.TokenID)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "approved"})
+			return
+		}
+		if err := s.DB.ConsumeReveal(r.Context(), id); err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "approved"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"id": id, "status": "approved", "token": plain,
+			"note": "This token is shown once. Store it now.",
+		})
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "pending"})
 	}
-	if err := s.DB.ConsumeReveal(r.Context(), id); err != nil {
-		writeErr(w, http.StatusNotFound, "not_found", "claim is invalid or already used", 0)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"token": plain,
-		"note":  "This token is shown once. Store it now.",
-	})
 }
 
 type tokenInput struct {
@@ -405,14 +490,27 @@ func (s *Server) newToken(in tokenInput) (string, queries.Token, error) {
 	if in.TTLSeconds > 0 {
 		exp = time.Now().UTC().Add(time.Duration(in.TTLSeconds) * time.Second).Format(queries.TimeFmt)
 	}
+	nonce, box, err := s.boxSecret(plain)
+	if err != nil {
+		return "", queries.Token{}, err
+	}
 	row := queries.Token{
 		ID: randomID(), Name: fallback(in.Name, "token"), Note: in.Note,
 		Prefix: tokenPrefix(plain), Hash: queries.HashSecret(plain),
+		Nonce: nonce, Box: box,
 		CreatedAt: time.Now().UTC().Format(queries.TimeFmt), ExpiresAt: exp, Enabled: true,
 		ReqPerMin: in.ReqPerMin, DailyQuota: in.DailyQuota, MonthlyQuota: in.MonthlyQuota,
 		AllowedTargets: in.AllowedTargets, AllowedOrigins: in.AllowedOrigins,
 	}
 	return plain, row, nil
+}
+
+func (s *Server) openStoredToken(ctx context.Context, id string) (string, error) {
+	tok, err := s.DB.TokenByID(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return s.openBox(tok.Nonce, tok.Box)
 }
 
 func randomID() string {

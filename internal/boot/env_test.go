@@ -46,12 +46,32 @@ func TestFirstBootWritesHashNotPassword(t *testing.T) {
 	if sec.AdminUser != "admin" || sec.InternalToken == "" || !strings.HasPrefix(sec.AdminHash, "$2") {
 		t.Fatalf("secrets %+v", sec)
 	}
+	if sec.TokenKey == "" || len(sec.TokenKey) < 32 {
+		t.Fatal("token key missing")
+	}
+	if !strings.Contains(text, "DORY_TOKEN_KEY="+sec.TokenKey) {
+		t.Fatal("token key was not written to .env")
+	}
+	if strings.Contains(logText, sec.TokenKey) {
+		t.Fatal("token key was logged")
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Fatalf("env mode %o", st.Mode().Perm())
+	}
 	buf.Reset()
-	if _, err := Ensure(path); err != nil {
+	sec2, err := Ensure(path)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(buf.String(), `"password"`) {
 		t.Fatal("second boot logged the password again")
+	}
+	if sec2.TokenKey != sec.TokenKey {
+		t.Fatal("token key changed on second boot")
 	}
 }
 

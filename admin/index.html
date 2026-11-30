@@ -353,6 +353,10 @@ async function load(tab) {
         const out = await api("/admin/api/tokens/" + b.dataset.rotate + "/rotate", { method: "POST", body: "{}" });
         flash("New token, shown once: " + out.token);
       }
+      if (b.dataset.reveal) {
+        const out = await api("/admin/api/tokens/" + b.dataset.reveal + "/reveal");
+        flash(out.token ? ("Token: " + out.token) : (out.message || "rotate to make viewable"));
+      }
       load("tokens");
     });
   }
@@ -364,7 +368,7 @@ async function load(tab) {
       const id = b.dataset.yes || b.dataset.no;
       const path = "/admin/api/requests/" + id + "/" + (b.dataset.yes ? "approve" : "deny");
       const out = await api(path, { method: "POST", body: "{}" });
-      if (out.token) flash("Approved token, shown once: " + out.token + "  claim " + out.claim_url);
+      if (out.token) flash("Approved token, shown once: " + out.token);
       load("requests");
     });
   }

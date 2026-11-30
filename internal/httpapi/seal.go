@@ -5,10 +5,11 @@ import (
 	"crypto/cipher"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
+	"strings"
 )
 
-// seal hides a new API token until the one-time claim URL is opened.
-// The key is the claim secret, which is not stored.
+// seal encrypts plaintext with AES-GCM. The key is SHA-256 of secret.
 func seal(secret, plaintext string) (nonceB64, boxB64 string, err error) {
 	key := sha256.Sum256([]byte(secret))
 	block, err := aes.NewCipher(key[:])
@@ -51,3 +52,19 @@ func openSeal(secret, nonceB64, boxB64 string) (string, error) {
 	}
 	return string(plain), nil
 }
+
+func (s *Server) boxSecret(plain string) (nonce, box string, err error) {
+	if strings.TrimSpace(s.TokenKey) == "" {
+		return "", "", nil
+	}
+	return seal(s.TokenKey, plain)
+}
+
+func (s *Server) openBox(nonce, box string) (string, error) {
+	if strings.TrimSpace(s.TokenKey) == "" || nonce == "" || box == "" {
+		return "", errNotRevealable
+	}
+	return openSeal(s.TokenKey, nonce, box)
+}
+
+var errNotRevealable = errors.New("rotate to make viewable")

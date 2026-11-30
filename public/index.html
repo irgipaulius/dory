@@ -55,7 +55,7 @@
     <label for="contact">Contact (optional, stored as a note, no email is sent)</label>
     <input id="contact" maxlength="200">
     <button id="ask" type="button">Request access</button>
-    <p id="askout"></p>
+    <div id="askout"></div>
   </div>
 </main>
 <script src="/config.js"></script>
@@ -87,6 +87,8 @@ document.getElementById("go").onclick = async () => {
   out.textContent = res.ok ? body.translations.map(t => t.text).join("\n") : JSON.stringify(body);
 };
 document.getElementById("ask").onclick = async () => {
+  const box = document.getElementById("askout");
+  box.replaceChildren();
   const res = await fetch((api || "") + "/v1/access-requests", {
     method: "POST",
     headers: {"content-type":"application/json"},
@@ -96,7 +98,44 @@ document.getElementById("ask").onclick = async () => {
       contact: document.getElementById("contact").value
     })
   });
-  document.getElementById("askout").textContent = JSON.stringify(await res.json());
+  const body = await res.json();
+  if (!res.ok) {
+    box.textContent = JSON.stringify(body);
+    return;
+  }
+  const url = (api || "") + body.status_url;
+  const link = document.createElement("a");
+  link.href = url;
+  link.textContent = url;
+  const p = document.createElement("p");
+  p.append("Bookmark this, your token appears here once approved: ");
+  p.append(link);
+  const status = document.createElement("p");
+  status.id = "askstatus";
+  box.append(p, status);
+  const poll = async () => {
+    const r = await fetch(url);
+    const st = await r.json();
+    if (!r.ok) {
+      status.textContent = "Could not read that status link.";
+      return;
+    }
+    if (st.status === "pending") {
+      status.textContent = "Still pending. This page will keep checking.";
+      setTimeout(poll, 5000);
+      return;
+    }
+    if (st.status === "denied") {
+      status.textContent = "The request was denied.";
+      return;
+    }
+    if (st.token) {
+      status.textContent = "Approved. Your token (shown once): " + st.token;
+      return;
+    }
+    status.textContent = "Approved. The token was already shown on this link.";
+  };
+  poll();
 };
 </script>
 </body>

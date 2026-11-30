@@ -95,13 +95,16 @@ func (db *DB) UpdateSettings(ctx context.Context, kv map[string]string) error {
 	return tx.Commit()
 }
 
-// Token is an API credential. The plaintext secret is never stored.
+// Token is an API credential. The plaintext is stored only as a hash for
+// lookup and, when present, as an AES-GCM box for admin reveal.
 type Token struct {
 	ID              string
 	Name            string
 	Note            string
 	Prefix          string
 	Hash            string
+	Nonce           string
+	Box             string
 	CreatedAt       string
 	ExpiresAt       string
 	Enabled         bool
@@ -114,6 +117,9 @@ type Token struct {
 	LastUsedCountry string
 }
 
+// Revealable is true when the plaintext can be opened with the token key.
+func (t Token) Revealable() bool { return t.Box != "" }
+
 // InsertToken stores a hashed token.
 func (db *DB) InsertToken(ctx context.Context, t Token) error {
 	en := 0
@@ -122,11 +128,11 @@ func (db *DB) InsertToken(ctx context.Context, t Token) error {
 	}
 	_, err := db.W.ExecContext(ctx, `
 		INSERT INTO tokens(
-			id, name, note, prefix, secret_hash, created_at, expires_at, enabled,
+			id, name, note, prefix, secret_hash, secret_nonce, secret_box, created_at, expires_at, enabled,
 			req_per_min, daily_char_quota, monthly_char_quota, allowed_targets, allowed_origins,
 			last_used_at, last_used_country)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		t.ID, t.Name, t.Note, t.Prefix, t.Hash, t.CreatedAt, nullIfEmpty(t.ExpiresAt), en,
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		t.ID, t.Name, t.Note, t.Prefix, t.Hash, t.Nonce, t.Box, t.CreatedAt, nullIfEmpty(t.ExpiresAt), en,
 		t.ReqPerMin, t.DailyQuota, t.MonthlyQuota, t.AllowedTargets, t.AllowedOrigins,
 		nullIfEmpty(t.LastUsedAt), t.LastUsedCountry)
 	return err
@@ -136,7 +142,8 @@ func (db *DB) InsertToken(ctx context.Context, t Token) error {
 // that prove the plaintext is absent; handlers should not send them to clients.
 func (db *DB) ListTokens(ctx context.Context) ([]Token, error) {
 	rows, err := db.read().QueryContext(ctx, `
-		SELECT id, name, note, prefix, secret_hash, created_at, COALESCE(expires_at,''), enabled,
+		SELECT id, name, note, prefix, secret_hash, COALESCE(secret_nonce,''), COALESCE(secret_box,''),
+			created_at, COALESCE(expires_at,''), enabled,
 			req_per_min, daily_char_quota, monthly_char_quota, allowed_targets, allowed_origins,
 			COALESCE(last_used_at,''), last_used_country
 		FROM tokens ORDER BY created_at DESC`)
@@ -162,7 +169,7 @@ type scanner interface {
 func scanToken(s scanner) (Token, error) {
 	var t Token
 	var en int
-	err := s.Scan(&t.ID, &t.Name, &t.Note, &t.Prefix, &t.Hash, &t.CreatedAt, &t.ExpiresAt, &en,
+	err := s.Scan(&t.ID, &t.Name, &t.Note, &t.Prefix, &t.Hash, &t.Nonce, &t.Box, &t.CreatedAt, &t.ExpiresAt, &en,
 		&t.ReqPerMin, &t.DailyQuota, &t.MonthlyQuota, &t.AllowedTargets, &t.AllowedOrigins,
 		&t.LastUsedAt, &t.LastUsedCountry)
 	t.Enabled = en != 0
@@ -172,7 +179,8 @@ func scanToken(s scanner) (Token, error) {
 // TokenByHash looks up a credential by the SHA-256 of its plaintext.
 func (db *DB) TokenByHash(ctx context.Context, hash string) (Token, error) {
 	row := db.W.QueryRowContext(ctx, `
-		SELECT id, name, note, prefix, secret_hash, created_at, COALESCE(expires_at,''), enabled,
+		SELECT id, name, note, prefix, secret_hash, COALESCE(secret_nonce,''), COALESCE(secret_box,''),
+			created_at, COALESCE(expires_at,''), enabled,
 			req_per_min, daily_char_quota, monthly_char_quota, allowed_targets, allowed_origins,
 			COALESCE(last_used_at,''), last_used_country
 		FROM tokens WHERE secret_hash=?`, hash)
@@ -186,7 +194,8 @@ func (db *DB) TokenByHash(ctx context.Context, hash string) (Token, error) {
 // TokenByID loads one token.
 func (db *DB) TokenByID(ctx context.Context, id string) (Token, error) {
 	row := db.read().QueryRowContext(ctx, `
-		SELECT id, name, note, prefix, secret_hash, created_at, COALESCE(expires_at,''), enabled,
+		SELECT id, name, note, prefix, secret_hash, COALESCE(secret_nonce,''), COALESCE(secret_box,''),
+			created_at, COALESCE(expires_at,''), enabled,
 			req_per_min, daily_char_quota, monthly_char_quota, allowed_targets, allowed_origins,
 			COALESCE(last_used_at,''), last_used_country
 		FROM tokens WHERE id=?`, id)
@@ -214,9 +223,9 @@ func (db *DB) SetTokenEnabled(ctx context.Context, id string, enabled bool) erro
 	return nil
 }
 
-// RotateToken replaces the hash and prefix. The old secret stops working.
-func (db *DB) RotateToken(ctx context.Context, id, prefix, hash string) error {
-	res, err := db.W.ExecContext(ctx, `UPDATE tokens SET prefix=?, secret_hash=? WHERE id=?`, prefix, hash, id)
+// RotateToken replaces the hash, prefix, and encrypted plaintext. The old secret stops working.
+func (db *DB) RotateToken(ctx context.Context, id, prefix, hash, nonce, box string) error {
+	res, err := db.W.ExecContext(ctx, `UPDATE tokens SET prefix=?, secret_hash=?, secret_nonce=?, secret_box=? WHERE id=?`, prefix, hash, nonce, box, id)
 	if err != nil {
 		return err
 	}
@@ -241,6 +250,21 @@ func (db *DB) UpdateTokenFields(ctx context.Context, t Token) error {
 		t.Name, t.Note, nullIfEmpty(t.ExpiresAt), t.ReqPerMin, t.DailyQuota, t.MonthlyQuota,
 		t.AllowedTargets, t.AllowedOrigins, t.ID)
 	return err
+}
+
+// UpdateTokenQuotas sets per-token limits. 0 means use the admin defaults.
+func (db *DB) UpdateTokenQuotas(ctx context.Context, id string, reqPerMin, daily, monthly int) error {
+	res, err := db.W.ExecContext(ctx, `
+		UPDATE tokens SET req_per_min=?, daily_char_quota=?, monthly_char_quota=? WHERE id=?`,
+		reqPerMin, daily, monthly, id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // CacheGet returns a live translation. Expired rows are ignored.
@@ -492,21 +516,25 @@ func (db *DB) AllowedOrigins(ctx context.Context) ([]string, error) {
 
 // AccessRequest is a friend's ask for a token.
 type AccessRequest struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Note      string `json:"note"`
-	Contact   string `json:"contact"`
-	Status    string `json:"status"`
-	CreatedAt string `json:"created_at"`
-	DecidedAt string `json:"decided_at"`
-	TokenID   string `json:"token_id"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Note             string `json:"note"`
+	Contact          string `json:"contact"`
+	Status           string `json:"status"`
+	CreatedAt        string `json:"created_at"`
+	DecidedAt        string `json:"decided_at"`
+	TokenID          string `json:"token_id"`
+	StatusSecretHash string `json:"-"`
+	RevealNonce      string `json:"-"`
+	RevealBox        string `json:"-"`
+	RevealUsed       bool   `json:"-"`
 }
 
 // InsertAccessRequest stores a pending request.
 func (db *DB) InsertAccessRequest(ctx context.Context, a AccessRequest) error {
 	_, err := db.W.ExecContext(ctx, `
-		INSERT INTO access_requests(id, name, note, contact, status, created_at)
-		VALUES(?,?,?,?, 'pending', ?)`, a.ID, a.Name, a.Note, a.Contact, db.stamp())
+		INSERT INTO access_requests(id, name, note, contact, status, created_at, status_secret_hash)
+		VALUES(?,?,?,?, 'pending', ?, ?)`, a.ID, a.Name, a.Note, a.Contact, db.stamp(), a.StatusSecretHash)
 	return err
 }
 
@@ -530,24 +558,25 @@ func (db *DB) ListAccessRequests(ctx context.Context) ([]AccessRequest, error) {
 	return out, rows.Err()
 }
 
-// GetAccessRequest loads one request plus the sealed token, if any.
-func (db *DB) GetAccessRequest(ctx context.Context, id string) (AccessRequest, string, string, bool, error) {
+// GetAccessRequest loads one request plus reveal metadata.
+func (db *DB) GetAccessRequest(ctx context.Context, id string) (AccessRequest, error) {
 	var a AccessRequest
 	var nonce, box sql.NullString
 	var used int
 	err := db.W.QueryRowContext(ctx, `
 		SELECT id, name, note, contact, status, created_at, COALESCE(decided_at,''), COALESCE(token_id,''),
-			reveal_nonce, reveal_box, reveal_used
+			COALESCE(status_secret_hash,''), reveal_nonce, reveal_box, reveal_used
 		FROM access_requests WHERE id=?`, id).Scan(
 		&a.ID, &a.Name, &a.Note, &a.Contact, &a.Status, &a.CreatedAt, &a.DecidedAt, &a.TokenID,
-		&nonce, &box, &used)
+		&a.StatusSecretHash, &nonce, &box, &used)
 	if errors.Is(err, sql.ErrNoRows) {
-		return AccessRequest{}, "", "", false, ErrNotFound
+		return AccessRequest{}, ErrNotFound
 	}
 	if err != nil {
-		return AccessRequest{}, "", "", false, err
+		return AccessRequest{}, err
 	}
-	return a, nonce.String, box.String, used != 0, nil
+	a.RevealNonce, a.RevealBox, a.RevealUsed = nonce.String, box.String, used != 0
+	return a, nil
 }
 
 // DecideAccessRequest marks a request approved or denied and optionally seals a token.
@@ -629,10 +658,52 @@ func (db *DB) PlaintextStored(ctx context.Context, secret string) (bool, error) 
 	var n int
 	err := db.W.QueryRowContext(ctx, `
 		SELECT
-			(SELECT COUNT(*) FROM tokens WHERE secret_hash=? OR prefix=? OR name=? OR note=? OR id=?)
-		  + (SELECT COUNT(*) FROM access_requests WHERE note=? OR contact=? OR name=? OR id=?)`,
-		secret, secret, secret, secret, secret, secret, secret, secret, secret).Scan(&n)
+			(SELECT COUNT(*) FROM tokens WHERE secret_hash=? OR prefix=? OR name=? OR note=? OR id=? OR secret_nonce=? OR secret_box=?)
+		  + (SELECT COUNT(*) FROM access_requests WHERE note=? OR contact=? OR name=? OR id=? OR status_secret_hash=?)
+		  + (SELECT COUNT(*) FROM admin_audit WHERE detail=? OR target_id=?)`,
+		secret, secret, secret, secret, secret, secret, secret,
+		secret, secret, secret, secret, secret,
+		secret, secret).Scan(&n)
 	return n > 0, err
+}
+
+// AuditRow is one admin action. It must never include a token secret.
+type AuditRow struct {
+	TS       string
+	Actor    string
+	Action   string
+	TargetID string
+	Detail   string
+}
+
+// InsertAudit records an admin action without storing secrets.
+func (db *DB) InsertAudit(ctx context.Context, actor, action, targetID, detail string) error {
+	_, err := db.W.ExecContext(ctx, `
+		INSERT INTO admin_audit(ts, actor, action, target_id, detail) VALUES(?,?,?,?,?)`,
+		db.stamp(), actor, action, targetID, detail)
+	return err
+}
+
+// ListAudit returns recent admin actions, newest first.
+func (db *DB) ListAudit(ctx context.Context, limit int) ([]AuditRow, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := db.read().QueryContext(ctx, `
+		SELECT ts, actor, action, target_id, detail FROM admin_audit ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AuditRow
+	for rows.Next() {
+		var r AuditRow
+		if err := rows.Scan(&r.TS, &r.Actor, &r.Action, &r.TargetID, &r.Detail); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // HashSecret is the SHA-256 hex digest stored for a token.

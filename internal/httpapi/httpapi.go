@@ -36,6 +36,7 @@ type Server struct {
 	AdminUser     string
 	AdminHash     string
 	InternalToken string
+	TokenKey      string
 	AnonDefault   bool
 	MaxBody       int64
 	Log           *slog.Logger
@@ -78,7 +79,7 @@ func (s *Server) routes() {
 	mux.HandleFunc("POST /v1/detect", s.detect)
 	mux.HandleFunc("GET /v1/languages", s.languages)
 	mux.HandleFunc("POST /v1/access-requests", s.createAccess)
-	mux.HandleFunc("GET /v1/claim/{id}/{secret}", s.claim)
+	mux.HandleFunc("GET /v1/access-requests/{id}/{secret}", s.accessStatus)
 	mux.HandleFunc("GET /admin/login", s.adminPage)
 	mux.HandleFunc("POST /admin/login", s.login)
 	mux.HandleFunc("POST /admin/logout", s.logout)
@@ -92,6 +93,8 @@ func (s *Server) routes() {
 	mux.HandleFunc("POST /admin/api/tokens", s.adminCreateToken)
 	mux.HandleFunc("POST /admin/api/tokens/{id}/revoke", s.adminRevoke)
 	mux.HandleFunc("POST /admin/api/tokens/{id}/rotate", s.adminRotate)
+	mux.HandleFunc("PATCH /admin/api/tokens/{id}", s.adminPatchToken)
+	mux.HandleFunc("GET /admin/api/tokens/{id}/reveal", s.adminRevealToken)
 	mux.HandleFunc("GET /admin/api/requests", s.adminListRequests)
 	mux.HandleFunc("POST /admin/api/requests/{id}/approve", s.adminApprove)
 	mux.HandleFunc("POST /admin/api/requests/{id}/deny", s.adminDeny)

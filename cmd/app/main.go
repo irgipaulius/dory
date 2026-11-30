@@ -171,7 +171,7 @@ func serve(envFile string) error {
 		DB: q, Engine: sup, Gate: gate.New(cur.InterThreads, cur.QueueLength),
 		Detect: detect.New(), PageOrigin: cfg.PublicPageOrigin, APIOrigin: cfg.PublicAPIURL,
 		SessionSecret: []byte(cfg.SessionSecret), AdminUser: sec.AdminUser, AdminHash: sec.AdminHash,
-		InternalToken: sec.InternalToken, AnonDefault: sec.AnonEnabled, MaxBody: cfg.MaxUploadBytes,
+		InternalToken: sec.InternalToken, TokenKey: sec.TokenKey, AnonDefault: sec.AnonEnabled, MaxBody: cfg.MaxUploadBytes,
 	})
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
