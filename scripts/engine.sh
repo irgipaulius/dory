@@ -96,6 +96,9 @@ do_check() {
 		fi
 		if ! sentencepiece_ok; then
 			echo "engine check: SentencePiece not found (pkg-config sentencepiece)" >&2
+			# sentencepiece.pc Requires.private protobuf-lite; a missing
+			# protobuf package makes --exists fail even when the library is installed.
+			"$pc" --print-errors --exists sentencepiece >/dev/null 2>&1 || 				"$pc" --exists sentencepiece --print-errors 2>&1 | sed 's/^/engine check: /' >&2 || true
 			missing=1
 		fi
 	fi
