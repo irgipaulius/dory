@@ -71,6 +71,11 @@ document.getElementById("curl").textContent =
   -H 'content-type: application/json' \\
   -d '{"text":"Hallo Welt"}'
 
+curl -s ${host}/v1/detect \\
+  -H 'Authorization: Bearer TOKEN' \\
+  -H 'content-type: application/json' \\
+  -d '{"q":["Hallo Welt","Hello world"]}'
+
 curl -s ${host}/v1/translate \\
   -H 'Authorization: Bearer TOKEN' \\
   -H 'content-type: application/json' \\

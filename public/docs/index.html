@@ -26,7 +26,10 @@
   <p><code>q</code> is a string or an array of up to 32 strings. <code>source</code> defaults to <code>auto</code>. <code>target</code> defaults to <code>en</code>. A cache hit sends <code>X-Dory-Cache: hit</code>.</p>
   <h2>Detect</h2>
   <pre>POST /v1/detect
-{"text":"Hallo Welt"}</pre>
+{"text":"Hallo Welt"}
+{"q":"Hallo Welt"}
+{"q":["Hallo Welt","Hello world"]}</pre>
+  <p>The <code>text</code> form returns <code>language</code>, <code>confidence</code>, and <code>is_target</code>. The <code>q</code> form (a string or an array of up to 1000 strings, <code>max_detect_batch</code>) returns <code>detections</code> in input order. A batch counts as one request toward the per-minute limit and does not count toward daily or monthly translation character quotas. Detect does not use the translation queue.</p>
   <h2>Languages</h2>
   <pre>GET /v1/languages</pre>
   <h2>Errors</h2>

@@ -271,42 +271,89 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"translations": out})
 }
 
+type detectItem struct {
+	Language   string  `json:"language"`
+	Confidence float64 `json:"confidence"`
+	IsTarget   bool    `json:"is_target"`
+}
+
 func (s *Server) detect(w http.ResponseWriter, r *http.Request) {
 	cfg := s.settings(r)
 	var body struct {
-		Text string `json:"text"`
+		Text string          `json:"text"`
+		Q    json.RawMessage `json:"q"`
 	}
 	if readBody(w, r, s.MaxBody, &body) != 0 {
 		return
 	}
-	norm := text.Normalize(body.Text)
-	if norm == "" {
-		writeErr(w, http.StatusBadRequest, "bad_request", "empty text", 0)
-		return
+	batch := len(body.Q) > 0 && string(body.Q) != "null"
+	var texts []string
+	if batch {
+		var err error
+		texts, err = parseQ(body.Q)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "bad_request", err.Error(), 0)
+			return
+		}
+	} else {
+		texts = []string{body.Text}
 	}
-	if text.Chars(norm) > cfg.MaxTextChars {
-		writeErr(w, http.StatusBadRequest, "bad_request", "text exceeds max_text_chars", 0)
-		return
+	norms := make([]string, len(texts))
+	chars := 0
+	for i, raw := range texts {
+		norms[i] = text.Normalize(raw)
+		if norms[i] == "" {
+			writeErr(w, http.StatusBadRequest, "bad_request", "empty text", 0)
+			return
+		}
+		n := text.Chars(norms[i])
+		if n > cfg.MaxTextChars {
+			writeErr(w, http.StatusBadRequest, "bad_request", "text exceeds max_text_chars", 0)
+			return
+		}
+		chars += n
 	}
 	p, ok := s.authenticate(w, r, true)
 	if !ok {
+		return
+	}
+	if p.Kind == "anon" && len(texts) > 1 {
+		writeErr(w, http.StatusBadRequest, "bad_request", "anonymous requests accept one string", 0)
+		return
+	}
+	maxBatch := cfg.MaxDetectBatch
+	if maxBatch < 1 {
+		maxBatch = 1000
+	}
+	if len(texts) > maxBatch {
+		writeErr(w, http.StatusBadRequest, "bad_request", "batch is too large", 0)
 		return
 	}
 	if cfg.Maintenance && p.Kind != "internal" {
 		writeErr(w, http.StatusServiceUnavailable, "unavailable", "maintenance", 120)
 		return
 	}
-	if code, msg, retry := s.quota(r, p, cfg, text.Chars(norm)); code != 0 {
+	// One batch is one request toward req_per_min. Detect chars do not
+	// count against daily or monthly translation quotas.
+	if code, msg, retry := s.quota(r, p, cfg, 0); code != 0 {
 		writeErr(w, code, "rate_limited", msg, retry)
 		return
 	}
-	d := s.Detect.Detect(norm, cfg.DefaultTarget)
+	out := make([]detectItem, len(norms))
+	for i, norm := range norms {
+		d := s.Detect.Detect(norm, cfg.DefaultTarget)
+		out[i] = detectItem{Language: d.Language, Confidence: d.Confidence, IsTarget: d.AlreadyTarget}
+	}
 	_ = s.DB.InsertLog(r.Context(), queries.LogRow{
 		TokenID: p.Token.ID, Prefix: p.Token.Prefix, Kind: p.Kind, Country: p.Country,
-		ClientHash: p.ClientHash, Path: "/v1/detect", Source: d.Language, Target: cfg.DefaultTarget,
-		Chars: text.Chars(norm), Status: http.StatusOK,
+		ClientHash: p.ClientHash, Path: "/v1/detect", Source: out[0].Language, Target: cfg.DefaultTarget,
+		Chars: chars, Status: http.StatusOK,
 	})
-	writeJSON(w, http.StatusOK, map[string]any{"language": d.Language, "confidence": d.Confidence})
+	if !batch {
+		writeJSON(w, http.StatusOK, out[0])
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"detections": out})
 }
 
 func (s *Server) languages(w http.ResponseWriter, r *http.Request) {

@@ -364,14 +364,15 @@ func (db *DB) CountSince(ctx context.Context, tokenID, clientHash, since string)
 	return n, err
 }
 
-// CharsSince sums characters for a token or anon client since ts.
+// CharsSince sums translation characters for a token or anon client since ts.
+// Detect requests are logged but do not count toward daily or monthly char quotas.
 func (db *DB) CharsSince(ctx context.Context, tokenID, clientHash, since string) (int, error) {
 	var n sql.NullInt64
 	var err error
 	if tokenID != "" {
-		err = db.W.QueryRowContext(ctx, `SELECT COALESCE(SUM(chars),0) FROM request_log WHERE token_id=? AND ts>=? AND status<400`, tokenID, since).Scan(&n)
+		err = db.W.QueryRowContext(ctx, `SELECT COALESCE(SUM(chars),0) FROM request_log WHERE token_id=? AND ts>=? AND status<400 AND path='/v1/translate'`, tokenID, since).Scan(&n)
 	} else {
-		err = db.W.QueryRowContext(ctx, `SELECT COALESCE(SUM(chars),0) FROM request_log WHERE client_hash=? AND kind='anon' AND ts>=? AND status<400`, clientHash, since).Scan(&n)
+		err = db.W.QueryRowContext(ctx, `SELECT COALESCE(SUM(chars),0) FROM request_log WHERE client_hash=? AND kind='anon' AND ts>=? AND status<400 AND path='/v1/translate'`, clientHash, since).Scan(&n)
 	}
 	return int(n.Int64), err
 }

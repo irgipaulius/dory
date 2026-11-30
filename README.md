@@ -59,7 +59,14 @@ curl -s https://dory.hyperreader.eu/v1/translate \
   -H 'Authorization: Bearer TOKEN' \
   -H 'content-type: application/json' \
   -d '{"q":"Schöner Platz zum frei stehen.","source":"de","target":"en"}'
+
+curl -s https://dory.hyperreader.eu/v1/detect \
+  -H 'Authorization: Bearer TOKEN' \
+  -H 'content-type: application/json' \
+  -d '{"q":["Schöner Platz zum frei stehen.","A quiet square in the evening."]}'
 ```
+
+`POST /v1/detect` still accepts `{"text":"..."}` and returns `language`, `confidence`, and `is_target`. The `q` form (a string or an array of up to 1000 texts, `max_detect_batch`) returns `detections` in input order. One batch is one request toward `req_per_min`. Detect characters do not count toward daily or monthly translation character quotas, and detect never uses the translation queue.
 
 A repeat of the same call is a cache hit (`X-Dory-Cache: hit`) and does not wake the worker. Cache rows expire (24h unless an admin changes it). Request logs store country, sizes, and status. They do not store source or translated text unless the privacy toggle is on, and then only until a short TTL.
 

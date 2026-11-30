@@ -11,6 +11,7 @@ const (
 	KeyCacheTTL    = "cache_ttl_seconds"
 	KeyMaxText     = "max_text_chars"
 	KeyMaxBatch    = "max_batch"
+	KeyMaxDetect   = "max_detect_batch"
 	KeyIntra       = "worker_intra"
 	KeyInter       = "worker_inter"
 	KeyNice        = "nice_level"
@@ -37,6 +38,7 @@ type Values struct {
 	CacheTTL         time.Duration
 	MaxTextChars     int
 	MaxBatch         int
+	MaxDetectBatch   int
 	IntraThreads     int
 	InterThreads     int
 	Nice             int
@@ -61,6 +63,7 @@ func Defaults(anon bool) Values {
 		CacheTTL:         24 * time.Hour,
 		MaxTextChars:     5000,
 		MaxBatch:         32,
+		MaxDetectBatch:   1000,
 		IntraThreads:     1,
 		InterThreads:     1,
 		Nice:             10,
@@ -103,6 +106,7 @@ func (v Values) Map() map[string]string {
 		KeyCacheTTL:    strconv.Itoa(int(v.CacheTTL / time.Second)),
 		KeyMaxText:     strconv.Itoa(v.MaxTextChars),
 		KeyMaxBatch:    strconv.Itoa(v.MaxBatch),
+		KeyMaxDetect:   strconv.Itoa(v.MaxDetectBatch),
 		KeyIntra:       strconv.Itoa(v.IntraThreads),
 		KeyInter:       strconv.Itoa(v.InterThreads),
 		KeyNice:        strconv.Itoa(v.Nice),
@@ -133,6 +137,9 @@ func Parse(m map[string]string, base Values) Values {
 	}
 	if n, ok := atoi(m, KeyMaxBatch); ok && n > 0 {
 		v.MaxBatch = n
+	}
+	if n, ok := atoi(m, KeyMaxDetect); ok && n > 0 {
+		v.MaxDetectBatch = n
 	}
 	if n, ok := atoi(m, KeyIntra); ok && n > 0 {
 		v.IntraThreads = n
