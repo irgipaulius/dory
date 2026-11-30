@@ -20,7 +20,7 @@ func TestLandingAndAnonLimit(t *testing.T) {
 		t.Fatal(res.Header.Get("Content-Type"))
 	}
 	page := string(raw)
-	for _, needle := range []string{"wooOOOaaa", "Authorization: Bearer", "/v1/translate", "/docs", "/admin"} {
+	for _, needle := range []string{"MUUUUAAAAAAAA", "transla-a-a-a-a-ating", "Authorization: Bearer", "/v1/translate", "/docs", "/admin"} {
 		if !strings.Contains(page, needle) {
 			t.Fatalf("landing missing %s", needle)
 		}

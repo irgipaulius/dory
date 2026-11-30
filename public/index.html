@@ -4,17 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dory — translation API</title>
-<link rel="icon" href="/favicon.svg">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
   :root { color-scheme: light; --sea:#e7f4ff; --ink:#14324f; --blue:#2f6fed; --sand:#fff8ee; }
   * { box-sizing: border-box; }
   body { margin:0; font:18px/1.5 Georgia, "Iowan Old Style", serif; color:var(--ink); background:linear-gradient(#c5e7ff, var(--sea) 30%, #fff); }
   main { max-width:880px; margin:0 auto; padding:32px 20px 80px; }
   h1 { font-size:3rem; margin:0 0 8px; letter-spacing:-0.03em; }
-  .hero { display:grid; grid-template-columns:180px 1fr; gap:20px; align-items:center; }
+  .hero { display:grid; grid-template-columns:minmax(240px, 340px) 1fr; gap:20px; align-items:center; }
   .bubble { background:#fff; border:3px solid var(--ink); border-radius:18px; padding:12px 16px; position:relative; }
   .bubble:before { content:""; position:absolute; left:-18px; top:28px; border:10px solid transparent; border-right-color:var(--ink); }
-  .whale { font-weight:700; font-size:1.4rem; }
+  .mascot { width:100%; max-width:340px; height:auto; display:block; margin:0 auto; }
   pre { background:#14324f; color:#e7f4ff; padding:14px; border-radius:12px; overflow:auto; font-size:0.85rem; }
   label { display:block; font-weight:700; margin-top:12px; }
   textarea, input { width:100%; font:inherit; padding:8px; border-radius:8px; border:2px solid #9ec3e0; }
@@ -28,17 +29,239 @@
 <body>
 <main>
   <div class="hero">
-    <svg viewBox="0 0 200 140" width="180" height="126" role="img" aria-label="Dory, a round blue fish">
-      <ellipse cx="110" cy="74" rx="62" ry="40" fill="#3c7dff"/>
-      <ellipse cx="110" cy="80" rx="40" ry="16" fill="#7eb0ff" opacity="0.7"/>
-      <polygon points="28,74 58,48 62,74 58,100" fill="#ffd15c"/>
-      <ellipse cx="148" cy="62" rx="10" ry="10" fill="#fff"/>
-      <circle cx="151" cy="62" r="4" fill="#142033"/>
-      <path d="M130 88 q16 10 32 0" fill="none" stroke="#142033" stroke-width="3" stroke-linecap="round"/>
-      <path d="M96 46 q10 -22 28 -10" fill="#5ea2ff"/>
+    <svg class="mascot" viewBox="0 0 380 340" width="340" height="304" role="img" aria-label="A chubby teal fish calling out, translating">
+      <style>
+        .call {
+          font: 700 28px/1 Georgia, "Iowan Old Style", serif;
+          fill: #14324f;
+          letter-spacing: 0.02em;
+          transform-origin: 190px 40px;
+          animation: stretchCall 5s ease-in-out infinite;
+        }
+        .sub {
+          font: italic 700 16px/1 Georgia, "Iowan Old Style", serif;
+          fill: #184a9c;
+          transform-origin: 190px 318px;
+          animation: stretchSub 5s ease-in-out infinite;
+        }
+        .swim { animation: bob 3.6s ease-in-out infinite; transform-origin: 190px 185px; }
+        .shadow { animation: shadowBob 3.6s ease-in-out infinite; transform-origin: 186px 282px; }
+        .tail { transform-origin: -62px 2px; animation: wag 2.4s ease-in-out infinite; }
+        .curl { transform-origin: 10px -52px; animation: sway 2.8s ease-in-out infinite; }
+        .pectoral { transform-origin: -8px 30px; animation: flap 1.3s ease-in-out infinite; }
+        .mouth { transform-origin: 0px 0px; animation: openMouth 5s ease-in-out infinite; }
+        .smile { animation: hideSmile 5s ease-in-out infinite; }
+        .wave { fill: none; stroke: #2a6aa3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+        .w1 { animation: ring 5s ease-out infinite; }
+        .w2 { animation: ring 5s ease-out infinite; animation-delay: 0.22s; }
+        .w3 { animation: ring 5s ease-out infinite; animation-delay: 0.44s; }
+        .bub { opacity: 0; animation: rise 5s ease-out infinite; }
+        .b2 { animation-delay: 0.28s; }
+        .b3 { animation-delay: 0.56s; }
+        .b4 { animation-delay: 0.84s; }
+        @keyframes bob {
+          0%, 100% { transform: translate(0, 0) rotate(-1deg); }
+          50% { transform: translate(0, -8px) rotate(1.4deg); }
+        }
+        @keyframes shadowBob {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(0.86); }
+        }
+        @keyframes wag {
+          0%, 100% { transform: rotate(7deg); }
+          50% { transform: rotate(-10deg); }
+        }
+        @keyframes sway {
+          0%, 100% { transform: rotate(-8deg); }
+          50% { transform: rotate(10deg); }
+        }
+        @keyframes flap {
+          0%, 100% { transform: rotate(14deg); }
+          50% { transform: rotate(-20deg); }
+        }
+        @keyframes openMouth {
+          0%, 6% { transform: scale(0.10, 0.07); opacity: 0; }
+          14% { opacity: 1; transform: scale(0.40, 0.30); }
+          48%, 66% { opacity: 1; transform: scale(1, 1); }
+          84% { opacity: 1; transform: scale(0.38, 0.28); }
+          92%, 100% { transform: scale(0.10, 0.07); opacity: 0; }
+        }
+        @keyframes hideSmile {
+          0%, 8% { opacity: 1; }
+          18%, 82% { opacity: 0; }
+          92%, 100% { opacity: 1; }
+        }
+        @keyframes stretchCall {
+          0%, 6% { letter-spacing: 0; opacity: 0; transform: scaleX(0.92); }
+          18% { letter-spacing: 0.03em; opacity: 1; transform: scaleX(1); }
+          48%, 64% { letter-spacing: 0.10em; opacity: 1; transform: scaleX(1.08); }
+          82% { letter-spacing: 0.03em; opacity: 1; transform: scaleX(1); }
+          93%, 100% { letter-spacing: 0; opacity: 0; transform: scaleX(0.92); }
+        }
+        @keyframes stretchSub {
+          0%, 16% { letter-spacing: 0; opacity: 0; }
+          32% { letter-spacing: 0.03em; opacity: 1; }
+          48%, 66% { letter-spacing: 0.12em; opacity: 1; }
+          84% { letter-spacing: 0.03em; opacity: 0.85; }
+          94%, 100% { letter-spacing: 0; opacity: 0; }
+        }
+        @keyframes ring {
+          0%, 18% { opacity: 0; transform: scale(0.35); }
+          30% { opacity: 0.7; }
+          54% { opacity: 0; transform: scale(1.28); }
+          100% { opacity: 0; transform: scale(1.28); }
+        }
+        @keyframes rise {
+          0%, 22% { opacity: 0; transform: translate(0, 6px) scale(0.4); }
+          34% { opacity: 0.85; }
+          60% { opacity: 0; transform: translate(8px, -64px) scale(1); }
+          100% { opacity: 0; transform: translate(8px, -64px) scale(1); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .swim, .shadow, .tail, .curl, .pectoral, .mouth, .smile, .wave, .bub, .call, .sub {
+            animation: none !important;
+          }
+          .mouth { transform: scale(0.82, 0.72) !important; opacity: 1 !important; }
+          .smile { opacity: 0 !important; }
+          .call, .sub { opacity: 1 !important; letter-spacing: 0.04em !important; transform: none !important; }
+          .w2 { opacity: 0.4 !important; }
+        }
+      </style>
+      <defs>
+        <linearGradient id="bodyGrad" x1="0.18" y1="0" x2="0.8" y2="1">
+          <stop offset="0%" stop-color="#B8F4EC"/>
+          <stop offset="28%" stop-color="#6ED9CD"/>
+          <stop offset="62%" stop-color="#2FB8AB"/>
+          <stop offset="100%" stop-color="#1A8F86"/>
+        </linearGradient>
+        <linearGradient id="finGrad" x1="0" y1="0" x2="0.3" y2="1">
+          <stop offset="0%" stop-color="#FFE1D0"/>
+          <stop offset="45%" stop-color="#FF9B78"/>
+          <stop offset="100%" stop-color="#F06A52"/>
+        </linearGradient>
+        <radialGradient id="bellyGrad" cx="0.42" cy="0.62" r="0.55">
+          <stop offset="0%" stop-color="#F3FFFB" stop-opacity="0.95"/>
+          <stop offset="55%" stop-color="#CFF5EE" stop-opacity="0.7"/>
+          <stop offset="100%" stop-color="#CFF5EE" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="eyeWhite" cx="0.38" cy="0.35" r="0.7">
+          <stop offset="0%" stop-color="#FFFFFF"/>
+          <stop offset="100%" stop-color="#E7F0F4"/>
+        </radialGradient>
+        <radialGradient id="irisGrad" cx="0.38" cy="0.32" r="0.7">
+          <stop offset="0%" stop-color="#3A6B66"/>
+          <stop offset="70%" stop-color="#1A3D3A"/>
+          <stop offset="100%" stop-color="#0E2422"/>
+        </radialGradient>
+        <radialGradient id="mouthIn" cx="0.35" cy="0.3" r="0.8">
+          <stop offset="0%" stop-color="#C44768"/>
+          <stop offset="55%" stop-color="#8B2344"/>
+          <stop offset="100%" stop-color="#5A142C"/>
+        </radialGradient>
+        <radialGradient id="tongueGrad" cx="0.5" cy="0.3" r="0.8">
+          <stop offset="0%" stop-color="#FF9AA6"/>
+          <stop offset="100%" stop-color="#E05B6E"/>
+        </radialGradient>
+        <filter id="softShadow" x="-40%" y="-40%" width="180%" height="180%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4.5" flood-color="#14324f" flood-opacity="0.2"/>
+        </filter>
+      </defs>
+
+      <text class="call" x="190" y="42" text-anchor="middle">MUUUUAAAAAAAA</text>
+
+      <ellipse class="shadow" cx="186" cy="282" rx="78" ry="12" fill="#14324f" opacity="0.18"/>
+
+      <g class="swim">
+        <g class="fish" transform="translate(178,188) rotate(-36)">
+          <!-- tail -->
+          <path class="tail" fill="url(#finGrad)" d="M-60,2
+            C-78,-8 -104,-46 -132,-34
+            C-146,-26 -144,-6 -124,-2
+            C-112,0 -108,2 -108,4
+            C-112,6 -116,8 -126,12
+            C-146,22 -142,42 -126,40
+            C-100,36 -80,20 -60,10
+            Z"/>
+          <!-- bottom fin -->
+          <path fill="url(#finGrad)" d="M-10,50 C-4,74 28,80 16,52 C8,48 -4,46 -10,50 Z"/>
+          <!-- body + a slightly longer rounded snout -->
+          <g filter="url(#softShadow)">
+            <path fill="url(#bodyGrad)" d="M-68,6
+              C-72,-22 -58,-52 -20,-60
+              C16,-68 58,-52 82,-18
+              C94,-4 98,10 94,22
+              C86,40 62,56 22,60
+              C-18,64 -56,48 -66,24
+              C-70,16 -68,10 -68,6
+              Z"/>
+          </g>
+          <!-- belly -->
+          <ellipse cx="4" cy="24" rx="48" ry="30" fill="url(#bellyGrad)"/>
+          <!-- body highlight -->
+          <ellipse cx="-8" cy="-28" rx="28" ry="12" fill="#fff" opacity="0.28"/>
+          <!-- freckles -->
+          <g fill="#E07A5F" opacity="0.78">
+            <circle cx="-6" cy="-18" r="4.2"/>
+            <circle cx="10" cy="-28" r="3.1"/>
+            <circle cx="18" cy="-12" r="2.4"/>
+            <circle cx="-22" cy="-8" r="3.4"/>
+            <circle cx="-8" cy="4" r="2.2"/>
+            <circle cx="4" cy="-6" r="1.8"/>
+            <circle cx="-30" cy="8" r="2.6"/>
+            <circle cx="16" cy="6" r="1.6"/>
+          </g>
+          <!-- top curl fin -->
+          <path class="curl" fill="url(#finGrad)" d="M8,-54
+            C4,-78 24,-98 48,-90
+            C62,-86 62,-72 48,-72
+            C58,-68 50,-58 36,-64
+            C26,-68 20,-58 14,-52
+            C12,-54 10,-54 8,-54
+            Z"/>
+          <!-- pectoral fin: lower flank, clearly a paddle, not a snout -->
+          <path class="pectoral" fill="url(#finGrad)" d="M-8,28
+            C4,46 28,68 10,36
+            C4,26 -2,24 -8,28
+            Z"/>
+          <!-- cheek blush -->
+          <ellipse cx="40" cy="18" rx="12" ry="7" fill="#FF8B78" opacity="0.55"/>
+          <!-- closed smile at the snout tip -->
+          <path class="smile" d="M78,14 Q90,22 104,10" fill="none" stroke="#C45A4A" stroke-width="3.2" stroke-linecap="round"/>
+          <!-- eye -->
+          <ellipse cx="48" cy="-10" rx="23" ry="25.5" fill="url(#eyeWhite)"/>
+          <ellipse cx="48" cy="-10" rx="23" ry="25.5" fill="none" stroke="#1A4A46" stroke-width="1.2" opacity="0.25"/>
+          <circle cx="54" cy="-15" r="14.5" fill="url(#irisGrad)"/>
+          <circle cx="55.5" cy="-16.5" r="7.2" fill="#0A1A18"/>
+          <circle cx="48" cy="-20" r="5.2" fill="#fff"/>
+          <circle cx="58" cy="-12" r="2" fill="#fff" opacity="0.85"/>
+          <path d="M28,-16 Q48,-36 70,-16" fill="none" stroke="#1A4A46" stroke-width="1.15" opacity="0.18" stroke-linecap="round"/>
+          <!-- open mouth hinges at the snout and opens forward -->
+          <g class="mouth" transform="translate(90,8)">
+            <ellipse cx="20" cy="0" rx="21" ry="27" fill="#F4A090"/>
+            <ellipse cx="21" cy="0" rx="16.5" ry="22.5" fill="url(#mouthIn)"/>
+            <ellipse cx="23" cy="4" rx="9" ry="12" fill="#4A1024" opacity="0.45"/>
+            <ellipse cx="21" cy="13" rx="10" ry="7" fill="url(#tongueGrad)"/>
+            <path d="M13,13 Q21,18 29,13" fill="none" stroke="#C4475C" stroke-width="1" opacity="0.5"/>
+          </g>
+          <!-- sound-wave rings in front of the open mouth -->
+          <g transform="translate(138,8)" fill="none">
+            <path class="wave w1" d="M0,-16 Q22,0 0,16" stroke-width="3" style="transform-origin: 4px 0px"/>
+            <path class="wave w2" d="M12,-24 Q46,0 12,24" stroke-width="2.6" style="transform-origin: 16px 0px"/>
+            <path class="wave w3" d="M26,-32 Q72,0 26,32" stroke-width="2.2" style="transform-origin: 32px 0px"/>
+          </g>
+        </g>
+        <!-- bubbles rising from the mouth in page space -->
+        <g fill="none" stroke="#2a6aa3" stroke-width="1.6">
+          <circle class="bub b1" cx="268" cy="128" r="5"/>
+          <circle class="bub b2" cx="282" cy="118" r="3.4"/>
+          <circle class="bub b3" cx="258" cy="114" r="4.2"/>
+          <circle class="bub b4" cx="290" cy="134" r="2.6"/>
+        </g>
+      </g>
+
+      <text class="sub" x="190" y="318" text-anchor="middle">transla-a-a-a-a-ating</text>
     </svg>
     <div class="bubble">
-      <div class="whale">wooOOOaaa</div>
       <div>That was whale. The next part is the API.</div>
     </div>
   </div>

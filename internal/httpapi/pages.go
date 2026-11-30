@@ -34,8 +34,11 @@ func (s *Server) adminAsset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) favicon(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "image/svg+xml")
-	_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><ellipse cx="34" cy="34" rx="18" ry="12" fill="#2f6fed"/><polygon points="10,34 22,24 22,44" fill="#f2c14e"/></svg>`))
+	s.file(w, "public/favicon.svg", "image/svg+xml")
+}
+
+func (s *Server) faviconIco(w http.ResponseWriter, _ *http.Request) {
+	s.file(w, "public/favicon.ico", "image/x-icon")
 }
 
 func (s *Server) configJS(w http.ResponseWriter, _ *http.Request) {

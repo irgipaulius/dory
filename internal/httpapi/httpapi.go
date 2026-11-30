@@ -68,6 +68,7 @@ func (s *Server) routes() {
 	mux.HandleFunc("GET /{$}", s.landing)
 	mux.HandleFunc("GET /config.js", s.configJS)
 	mux.HandleFunc("GET /favicon.svg", s.favicon)
+	mux.HandleFunc("GET /favicon.ico", s.faviconIco)
 	mux.HandleFunc("GET /docs", s.docs)
 	mux.HandleFunc("GET /docs/", s.docs)
 	mux.HandleFunc("GET /openapi.json", s.openAPI)
