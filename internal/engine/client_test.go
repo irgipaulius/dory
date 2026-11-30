@@ -16,7 +16,7 @@ import (
 
 func TestWorkerRoundTripAndEOSComment(t *testing.T) {
 	root := paths.Find()
-	src, err := os.ReadFile(filepath.Join(root, "scripts", "worker.py"))
+	src, err := os.ReadFile(filepath.Join(root, "engine", "dory_engine.cc"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 module github.com/irgipaulius/dory
 
-go 1.23.3
+go 1.23.0
 
 require (
 	github.com/irgipaulius/cogs v0.0.0-20261128004505-2e4294420389

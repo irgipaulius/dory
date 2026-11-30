@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Client talks to scripts/worker.py over a Unix socket.
+// Client talks to engine/dory_engine over a Unix socket.
 //
 // The payload is plain text. The worker, not this client, appends the Marian
 // source EOS token </s> after SentencePiece pieces and caps max_decoding_length

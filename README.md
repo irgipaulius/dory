@@ -16,7 +16,7 @@ cogs add irgipaulius/dory --mode pull --zone hyperreader.eu --page dory
 
 The committed `git_repo` stays `owner/dory`. `cogs add` rewrites the host copy of `cogs.app.toml` (zone, page, git repo). It does not rewrite `wrangler.toml`, and validate requires that file's route to equal `page_subdomain.zone`. Both are `dory.hyperreader.eu`.
 
-Models are the Helsinki-NLP Opus-MT Marian zips (CC-BY 4.0), converted on the host to CTranslate2 int8. The catalog is `scripts/models.tsv`.
+Models are published CTranslate2 conversions of Helsinki-NLP Opus-MT (CC-BY 4.0). The catalog is `scripts/models.tsv`.
 
 ## Run
 
@@ -33,11 +33,11 @@ CoGS writes `COGS_LISTEN`, `COGS_DB_PATH`, `COGS_SESSION_SECRET`, and the public
 
 ## Engine
 
-`requires_check` only proves the compiler, CMake, OpenBLAS, NumPy, and pybind11 are installed. It does not compile anything. CoGS may install the `requires_freebsd`, `requires_debian`, `requires_alpine`, or `requires_darwin` packages. It refuses if that install would upgrade or remove something already on the host.
+`requires_check` only proves `c++`, CMake, Ninja, OpenBLAS, and SentencePiece are installed. It does not compile anything. CoGS may install the `requires_freebsd`, `requires_debian`, `requires_alpine`, or `requires_darwin` packages. It refuses if that install would upgrade or remove something already on the host.
 
-On `serve`, a background job builds CTranslate2 **v4.9.1** from source into `data/engine/` (`-j1`, OpenBLAS, no MKL) and converts the pinned Opus-MT zips to int8. The tree survives release swaps and is not part of the SQLite backup. A finished engine is reused.
+On `serve`, a background job builds CTranslate2 **v4.9.1** (commit `88e735a`) with Ninja, OpenBLAS, no MKL, and no Ruy (`nice -n 10 ninja -j2`) into `data/engine/`, then compiles `engine/dory_engine.cc`. There is no Python runtime. The tree survives release swaps and is not part of the SQLite backup. A finished prefix is reused.
 
-The worker is one process on `data/engine/worker.sock`, niced, with 1 intra-thread and 1 inter-thread. A 4-core host should stay at 1. The admin panel can raise it. The Go process is the only thing that accepts HTTP; loopback is not treated as trusted, because the Cloudflare tunnel also connects to `127.0.0.1`. Internal callers send `DORY_INTERNAL_TOKEN` and no `CF-Ray` header.
+The worker is one process, `data/engine/dory-engine`, on `data/engine/worker.sock`. It loads each model once and stays running. Compute type is FLOAT32 (INT8 files are dequantized; OpenBLAS has no INT8 GEMM here) with beam 2 and 1 thread. A 4-core host should stay at 1 and should not go above 2 unless you mean to. The Go process is the only thing that accepts HTTP; loopback is not treated as trusted, because the Cloudflare tunnel also connects to `127.0.0.1`. Internal callers send `DORY_INTERNAL_TOKEN` and no `CF-Ray` header.
 
 ## API
 
@@ -65,7 +65,6 @@ A repeat of the same call is a cache hit (`X-Dory-Cache: hit`) and does not wake
 ```bash
 go test ./...
 CGO_ENABLED=0 go build -o dist/dory ./cmd/app
-python3 -m unittest scripts/test_worker.py
 ```
 
 The default test run does not compile CTranslate2 or download models.

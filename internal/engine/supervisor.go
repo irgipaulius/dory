@@ -139,10 +139,7 @@ func (s *Supervisor) ensure(ctx context.Context) error {
 	s.setBuilding()
 	script := release.AppFile("scripts/engine.sh")
 	cmd := exec.CommandContext(ctx, "sh", script, "--install")
-	cmd.Env = append(os.Environ(),
-		"DORY_ENGINE_DIR="+s.EngineDir,
-		"DORY_BUILD_JOBS=1",
-	)
+	cmd.Env = append(os.Environ(), "DORY_ENGINE_DIR="+s.EngineDir)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		tail := string(out)
@@ -190,7 +187,11 @@ func (s *Supervisor) setBuilding() {
 }
 
 func (s *Supervisor) ensureWorker(ctx context.Context, cfg settings.Values) error {
-	want := fmt.Sprintf("%d:%d", cfg.IntraThreads, cfg.InterThreads)
+	threads := cfg.IntraThreads
+	if threads < 1 {
+		threads = 1
+	}
+	want := fmt.Sprintf("%d:%d", threads, cfg.Nice)
 	s.mu.Lock()
 	same := s.cmd != nil && s.running == want
 	s.mu.Unlock()
@@ -205,27 +206,26 @@ func (s *Supervisor) ensureWorker(ctx context.Context, cfg settings.Values) erro
 
 	sock := filepath.Join(s.EngineDir, "worker.sock")
 	_ = os.Remove(sock)
-	py := release.AppFile("scripts/python.sh")
-	worker := release.AppFile("scripts/worker.py")
+	bin := filepath.Join(s.EngineDir, "dory-engine")
+	if _, err := os.Stat(bin); err != nil {
+		return fmt.Errorf("dory-engine is not built")
+	}
 	args := []string{
 		"-n", strconv.Itoa(cfg.Nice),
-		"sh", py, worker,
+		bin,
 		"--socket", sock,
 		"--models", filepath.Join(s.EngineDir, "models"),
-		"--intra", strconv.Itoa(cfg.IntraThreads),
-		"--inter", strconv.Itoa(cfg.InterThreads),
+		"--threads", strconv.Itoa(threads),
 	}
 	cmd := exec.CommandContext(ctx, "nice", args...)
-	cmd.Env = append(os.Environ(), "DORY_ENGINE_DIR="+s.EngineDir)
+	cmd.Env = workerEnv(s.EngineDir, threads)
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
-		// nice is missing: run the worker directly.
-		cmd = exec.CommandContext(ctx, "sh", py, worker,
+		cmd = exec.CommandContext(ctx, bin,
 			"--socket", sock,
 			"--models", filepath.Join(s.EngineDir, "models"),
-			"--intra", strconv.Itoa(cfg.IntraThreads),
-			"--inter", strconv.Itoa(cfg.InterThreads))
-		cmd.Env = append(os.Environ(), "DORY_ENGINE_DIR="+s.EngineDir)
+			"--threads", strconv.Itoa(threads))
+		cmd.Env = workerEnv(s.EngineDir, threads)
 		detach(cmd)
 		if err2 := cmd.Start(); err2 != nil {
 			return err2
@@ -252,6 +252,24 @@ func (s *Supervisor) ensureWorker(ctx context.Context, cfg settings.Values) erro
 		time.Sleep(100 * time.Millisecond)
 	}
 	return fmt.Errorf("worker socket did not appear")
+}
+
+func workerEnv(engineDir string, threads int) []string {
+	thr := strconv.Itoa(threads)
+	lib := strings.Join([]string{
+		filepath.Join(engineDir, "ct2", "lib"),
+		filepath.Join(engineDir, "ct2", "lib64"),
+	}, string(os.PathListSeparator))
+	if cur := os.Getenv("LD_LIBRARY_PATH"); cur != "" {
+		lib = lib + string(os.PathListSeparator) + cur
+	}
+	return append(os.Environ(),
+		"DORY_ENGINE_DIR="+engineDir,
+		"OMP_NUM_THREADS="+thr,
+		"OPENBLAS_NUM_THREADS="+thr,
+		"GOTO_NUM_THREADS="+thr,
+		"LD_LIBRARY_PATH="+lib,
+	)
 }
 
 func writeEnabled(dir string, cfg settings.Values) error {

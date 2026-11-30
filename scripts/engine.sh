@@ -1,12 +1,13 @@
 #!/bin/sh
 # Engine installer and toolchain check for Dory.
 #
-# --check only looks for a compiler, cmake, OpenBLAS and the Python modules
-# numpy + pybind11. It must finish in seconds: it does not download models
-# and it does not compile CTranslate2. CoGS runs it with a 2 minute cap.
+# --check only looks for c++, cmake, ninja, OpenBLAS and SentencePiece.
+# It must finish in seconds: it does not clone, compile, or download models.
+# CoGS runs it with a 2 minute cap.
 #
-# --install builds CTranslate2 from a pinned tag into $DORY_ENGINE_DIR and
-# converts the pinned Opus-MT zips to int8. Safe to re-run.
+# --install builds CTranslate2 v4.9.1 (commit 88e735a) into $DORY_ENGINE_DIR,
+# compiles engine/dory_engine.cc, and downloads the pinned Opus-MT CTranslate2
+# models. Safe to re-run. A finished prefix is not rebuilt.
 
 set -u
 
@@ -14,16 +15,18 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 ENGINE="${DORY_ENGINE_DIR:-$ROOT/data/engine}"
 CT2_TAG="${DORY_CT2_TAG:-v4.9.1}"
+CT2_COMMIT="${DORY_CT2_COMMIT:-88e735a}"
 CT2_URL="${DORY_CT2_URL:-https://github.com/OpenNMT/CTranslate2.git}"
-JOBS="${DORY_BUILD_JOBS:-1}"
+JOBS="${DORY_BUILD_JOBS:-2}"
 CATALOG="$SCRIPT_DIR/models.tsv"
+NICE_LEVEL="${DORY_BUILD_NICE:-10}"
 
 usage() {
 	cat <<'EOF'
 usage: engine.sh --check | --install | --help
 
-  --check    verify cmake, a C++17 compiler, OpenBLAS, numpy and pybind11
-  --install  build CTranslate2 (if needed) and download enabled Opus-MT models
+  --check    verify c++, cmake, ninja, OpenBLAS and SentencePiece
+  --install  build CTranslate2 (if needed), compile dory-engine, download models
 EOF
 }
 
@@ -31,14 +34,17 @@ have() {
 	command -v "$1" >/dev/null 2>&1
 }
 
-cxx_ok() {
+cxx_bin() {
 	if have c++; then
+		echo c++
 		return 0
 	fi
 	if have clang++; then
+		echo clang++
 		return 0
 	fi
 	if have g++; then
+		echo g++
 		return 0
 	fi
 	return 1
@@ -58,17 +64,12 @@ pkgconfig_bin() {
 
 openblas_ok() {
 	pc=$(pkgconfig_bin) || return 1
-	if "$pc" --exists openblas; then
-		return 0
-	fi
-	if "$pc" --exists openblas64; then
-		return 0
-	fi
-	return 1
+	"$pc" --exists openblas || "$pc" --exists openblas64
 }
 
-py_ok() {
-	sh "$SCRIPT_DIR/python.sh" -c "import numpy, pybind11" >/dev/null 2>&1
+sentencepiece_ok() {
+	pc=$(pkgconfig_bin) || return 1
+	"$pc" --exists sentencepiece
 }
 
 do_check() {
@@ -77,20 +78,26 @@ do_check() {
 		echo "engine check: cmake not found" >&2
 		missing=1
 	fi
-	if ! cxx_ok; then
+	if ! have ninja; then
+		echo "engine check: ninja not found" >&2
+		missing=1
+	fi
+	if ! cxx_bin >/dev/null; then
 		echo "engine check: C++ compiler not found (c++, clang++ or g++)" >&2
 		missing=1
 	fi
 	if ! pkgconfig_bin >/dev/null; then
 		echo "engine check: pkg-config not found" >&2
 		missing=1
-	elif ! openblas_ok; then
-		echo "engine check: OpenBLAS not found (pkg-config openblas)" >&2
-		missing=1
-	fi
-	if ! py_ok; then
-		echo "engine check: python cannot import numpy and pybind11" >&2
-		missing=1
+	else
+		if ! openblas_ok; then
+			echo "engine check: OpenBLAS not found (pkg-config openblas)" >&2
+			missing=1
+		fi
+		if ! sentencepiece_ok; then
+			echo "engine check: SentencePiece not found (pkg-config sentencepiece)" >&2
+			missing=1
+		fi
 	fi
 	return "$missing"
 }
@@ -106,7 +113,6 @@ ct2_lib_present() {
 			return 0
 		fi
 	done
-	# Versioned sonames (libctranslate2.so.4.9.1).
 	for dir in "$ENGINE/ct2/lib" "$ENGINE/ct2/lib64"; do
 		if [ -d "$dir" ] && ls "$dir"/libctranslate2.so* >/dev/null 2>&1; then
 			return 0
@@ -115,114 +121,192 @@ ct2_lib_present() {
 	return 1
 }
 
+stamp_ok() {
+	stamp="$ENGINE/ct2/STAMP"
+	if [ ! -f "$stamp" ]; then
+		return 1
+	fi
+	got=$(tr -d '[:space:]' < "$stamp")
+	want="${CT2_TAG}@${CT2_COMMIT}"
+	[ "$got" = "$want" ]
+}
+
 build_ct2() {
-	if ct2_lib_present && [ -x "$ENGINE/venv/bin/python" ]; then
-		if DORY_ENGINE_DIR="$ENGINE" sh "$SCRIPT_DIR/python.sh" -c "import ctranslate2" >/dev/null 2>&1; then
-			echo "engine: CTranslate2 already built"
-			return 0
-		fi
+	if ct2_lib_present && stamp_ok; then
+		echo "engine: CTranslate2 ${CT2_TAG} already built"
+		return 0
 	fi
 	mkdir -p "$ENGINE/src" "$ENGINE/ct2"
 	src="$ENGINE/src/CTranslate2"
+	if [ -d "$src/.git" ]; then
+		rev=$(git -C "$src" rev-parse HEAD 2>/dev/null || true)
+		case "$rev" in
+		${CT2_COMMIT}*) ;;
+		*)
+			rm -rf "$src"
+			;;
+		esac
+	fi
 	if [ ! -d "$src/.git" ]; then
 		rm -rf "$src"
 		git clone --depth 1 --branch "$CT2_TAG" "$CT2_URL" "$src"
 	fi
-	# setup.py only passes -fPIC and an rpath on Linux. FreeBSD needs both.
-	if [ "$(uname -s)" = "FreeBSD" ]; then
-		python3 - "$src/python/setup.py" <<'PY'
-import pathlib, sys
-p = pathlib.Path(sys.argv[1])
-text = p.read_text()
-old = 'elif sys.platform == "linux":'
-new = 'elif sys.platform == "linux" or sys.platform.startswith("freebsd"):'
-if 'startswith("freebsd")' not in text:
-    if old not in text:
-        raise SystemExit("setup.py has no linux branch to patch")
-    p.write_text(text.replace(old, new, 1))
-PY
-	fi
+	rev=$(git -C "$src" rev-parse HEAD)
+	case "$rev" in
+	${CT2_COMMIT}*) ;;
+	*)
+		echo "engine: CTranslate2 $CT2_TAG is $rev, want $CT2_COMMIT" >&2
+		return 1
+		;;
+	esac
 	build="$src/build"
-	cmake -S "$src" -B "$build" \
+	rm -rf "$build"
+	cmake -S "$src" -B "$build" -G Ninja \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX="$ENGINE/ct2" \
 		-DWITH_MKL=OFF \
 		-DWITH_OPENBLAS=ON \
+		-DWITH_RUY=OFF \
 		-DOPENMP_RUNTIME=COMP \
+		-DBUILD_CLI=ON \
+		-DBUILD_TESTS=OFF \
 		-DWITH_CUDA=OFF \
-		-DWITH_CUDNN=OFF \
-		-DWITH_DNNL=OFF \
-		-DBUILD_CLI=OFF
-	cmake --build "$build" -j "$JOBS"
-	cmake --install "$build"
-	py=$(command -v python3 || command -v python3.11 || true)
-	if [ -n "${COGS_PYTHON:-}" ]; then
-		py="$COGS_PYTHON"
+		-DENABLE_CPU_DISPATCH=ON
+	if have nice; then
+		nice -n "$NICE_LEVEL" ninja -C "$build" -j "$JOBS"
+	else
+		ninja -C "$build" -j "$JOBS"
 	fi
-	if [ -z "$py" ]; then
-		echo "engine: no python to create the venv" >&2
-		return 1
-	fi
-	if [ ! -x "$ENGINE/venv/bin/python" ]; then
-		"$py" -m venv --system-site-packages "$ENGINE/venv"
-	fi
-	# Bindings are built from the pinned source. Do not pip install ctranslate2.
-	# --no-deps keeps PyPI from replacing the OS numpy package.
-	(
-		cd "$src/python" || exit 1
-		CTRANSLATE2_ROOT="$ENGINE/ct2" \
-			LD_LIBRARY_PATH="$ENGINE/ct2/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-			LIBRARY_PATH="$ENGINE/ct2/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" \
-			CMAKE_BUILD_PARALLEL_LEVEL="$JOBS" \
-			"$ENGINE/venv/bin/pip" install --no-deps --no-build-isolation .
-	)
-	"$ENGINE/venv/bin/pip" install sentencepiece
-	DORY_USE_VENV=1 DORY_ENGINE_DIR="$ENGINE" sh "$SCRIPT_DIR/python.sh" -c "import ctranslate2, sentencepiece"
+	ninja -C "$build" install
+	printf '%s\n' "${CT2_TAG}@${CT2_COMMIT}" > "$ENGINE/ct2/STAMP"
+	echo "engine: installed CTranslate2 ${CT2_TAG}@${CT2_COMMIT}"
 }
 
-pair_version() {
-	src=$1
-	tgt=$2
-	tag=$3
-	printf 'opus-mt-%s-%s@%s-int8' "$src" "$tgt" "$tag"
+compile_worker() {
+	src="$ROOT/engine/dory_engine.cc"
+	out="$ENGINE/dory-engine"
+	if [ ! -f "$src" ]; then
+		echo "engine: missing $src" >&2
+		return 1
+	fi
+	if [ -x "$out" ] && [ "$out" -nt "$src" ] && [ "$out" -nt "$ENGINE/ct2/STAMP" ]; then
+		echo "engine: dory-engine is up to date"
+		return 0
+	fi
+	cxx=$(cxx_bin) || {
+		echo "engine: no C++ compiler" >&2
+		return 1
+	}
+	pc=$(pkgconfig_bin) || {
+		echo "engine: no pkg-config" >&2
+		return 1
+	}
+	sp_cflags=$("$pc" --cflags sentencepiece)
+	sp_libs=$("$pc" --libs sentencepiece)
+	libdir="$ENGINE/ct2/lib"
+	if [ -d "$ENGINE/ct2/lib64" ]; then
+		libdir="$ENGINE/ct2/lib64:$libdir"
+	fi
+	# shellcheck disable=SC2086
+	"$cxx" -std=c++17 -O2 -o "$out" "$src" \
+		-I"$ENGINE/ct2/include" \
+		$sp_cflags \
+		-L"$ENGINE/ct2/lib" \
+		-Wl,-rpath,"$ENGINE/ct2/lib" \
+		-Wl,-rpath,/usr/local/lib \
+		-lctranslate2 \
+		$sp_libs \
+		-pthread
+	echo "engine: compiled $out"
+}
+
+download_file() {
+	url=$1
+	dest=$2
+	part="$dest.part"
+	if [ -f "$dest" ]; then
+		return 0
+	fi
+	mkdir -p "$(dirname "$dest")"
+	if have curl; then
+		curl -fL --retry 3 --retry-delay 2 -o "$part" "$url"
+	elif have fetch; then
+		fetch -o "$part" "$url"
+	else
+		echo "engine: need curl or fetch to download models" >&2
+		return 1
+	fi
+	mv "$part" "$dest"
+}
+
+layout_files() {
+	case "$1" in
+	ct2fast)
+		echo "config.json model.bin shared_vocabulary.txt source.spm target.spm"
+		;;
+	spmjson)
+		echo "config.json model.bin shared_vocabulary.json source.spm target.spm"
+		;;
+	argos)
+		echo "config.json model.bin sentencepiece.model bpe.model shared_vocabulary.txt shared_vocabulary.json"
+		;;
+	*)
+		return 1
+		;;
+	esac
+}
+
+pair_ready() {
+	dir=$1
+	if [ ! -f "$dir/model.bin" ]; then
+		return 1
+	fi
+	if [ ! -f "$dir/source.spm" ] && [ ! -f "$dir/sentencepiece.model" ] && [ ! -f "$dir/bpe.model" ]; then
+		return 1
+	fi
+	if [ ! -f "$dir/shared_vocabulary.txt" ] && [ ! -f "$dir/shared_vocabulary.json" ]; then
+		return 1
+	fi
+	return 0
 }
 
 install_pair() {
 	src=$1
 	tgt=$2
-	url=$3
-	tag=$4
+	layout=$3
+	repo=$4
+	rev=$5
 	name="${src}-${tgt}"
 	out="$ENGINE/models/$name"
-	ver=$(pair_version "$src" "$tgt" "$tag")
-	if [ -f "$out/model.bin" ] && [ -f "$out/VERSION" ]; then
+	ver="opus-mt-${src}-${tgt}@${rev}-float32"
+	if [ -f "$out/model.bin" ] && [ -f "$out/VERSION" ] && pair_ready "$out"; then
 		echo "engine: model $name ready"
 		return 0
 	fi
-	mkdir -p "$ENGINE/downloads" "$ENGINE/src/models" "$out"
-	zip="$ENGINE/downloads/${name}-${tag}.zip"
-	part="$zip.part"
-	if [ ! -f "$zip" ]; then
-		echo "engine: downloading $url"
-		curl -fL --retry 3 --retry-delay 2 -C - -o "$part" "$url"
-		mv "$part" "$zip"
-	fi
-	unpack="$ENGINE/src/models/$name"
-	rm -rf "$unpack"
-	mkdir -p "$unpack"
-	if ! tar -xf "$zip" -C "$unpack"; then
-		unzip -q -o "$zip" -d "$unpack"
-	fi
-	model_dir=$(find "$unpack" -name decoder.yml -print | head -n 1)
-	if [ -z "$model_dir" ]; then
-		echo "engine: $name zip has no decoder.yml" >&2
+	mkdir -p "$out"
+	files=$(layout_files "$layout") || {
+		echo "engine: unknown layout $layout" >&2
+		return 1
+	}
+	for file in $files; do
+		url="https://huggingface.co/${repo}/resolve/${rev}/${file}"
+		if ! download_file "$url" "$out/$file"; then
+			rm -f "$out/$file" "$out/$file.part"
+			case "$file" in
+			model.bin)
+				echo "engine: $name failed to download model.bin" >&2
+				return 1
+				;;
+			esac
+		fi
+	done
+	if ! pair_ready "$out"; then
+		echo "engine: $name is missing model, sentencepiece, or vocabulary files" >&2
 		return 1
 	fi
-	model_dir=$(dirname "$model_dir")
-	rm -rf "$out"
-	DORY_ENGINE_DIR="$ENGINE" sh "$SCRIPT_DIR/python.sh" -m ctranslate2.converters.opus_mt \
-		--model_dir "$model_dir" --output_dir "$out" --quantization int8
-	find "$model_dir" -name '*.spm' -exec cp {} "$out/" \;
+	if [ ! -f "$out/config.json" ]; then
+		printf '%s\n' '{"bos_token":"<s>","eos_token":"</s>","decoder_start_token":"</s>","unk_token":"<unk>"}' > "$out/config.json"
+	fi
 	printf '%s\n' "$ver" > "$out/VERSION"
 	echo "engine: installed $ver"
 }
@@ -235,14 +319,18 @@ install_models() {
 	fi
 	while IFS='	' read -r src tgt; do
 		[ -n "${src:-}" ] || continue
-		case "$src" in \#*) continue ;; esac
+		case "$src" in
+		\#*) continue ;;
+		esac
 		found=0
-		while IFS='	' read -r csrc ctgt url tag; do
+		while IFS='	' read -r csrc ctgt layout repo rev; do
 			[ -n "${csrc:-}" ] || continue
-			case "$csrc" in \#*) continue ;; esac
+			case "$csrc" in
+			\#*) continue ;;
+			esac
 			if [ "$csrc" = "$src" ] && [ "$ctgt" = "$tgt" ]; then
 				found=1
-				install_pair "$src" "$tgt" "$url" "$tag" || echo "engine: $src-$tgt failed" >&2
+				install_pair "$src" "$tgt" "$layout" "$repo" "$rev" || echo "engine: $src-$tgt failed" >&2
 				break
 			fi
 		done < "$CATALOG"
@@ -256,6 +344,7 @@ do_install() {
 	export DORY_ENGINE_DIR="$ENGINE"
 	mkdir -p "$ENGINE"
 	build_ct2
+	compile_worker
 	install_models
 }
 

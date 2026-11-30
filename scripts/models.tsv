@@ -1,14 +1,18 @@
-de	en	https://object.pouta.csc.fi/OPUS-MT-models/de-en/opus-2020-02-26.zip	opus-2020-02-26
-en	de	https://object.pouta.csc.fi/OPUS-MT-models/en-de/opus-2020-02-26.zip	opus-2020-02-26
-fr	en	https://object.pouta.csc.fi/OPUS-MT-models/fr-en/opus-2020-02-26.zip	opus-2020-02-26
-en	fr	https://object.pouta.csc.fi/OPUS-MT-models/en-fr/opus-2020-02-26.zip	opus-2020-02-26
-es	en	https://object.pouta.csc.fi/Tatoeba-MT-models/spa-eng/opus-2020-08-18.zip	opus-2020-08-18
-en	es	https://object.pouta.csc.fi/Tatoeba-MT-models/eng-spa/opus-2020-08-18.zip	opus-2020-08-18
-it	en	https://object.pouta.csc.fi/OPUS-MT-models/it-en/opus-2019-12-18.zip	opus-2019-12-18
-en	it	https://object.pouta.csc.fi/OPUS-MT-models/en-it/opus-2019-12-04.zip	opus-2019-12-04
-nl	en	https://object.pouta.csc.fi/OPUS-MT-models/nl-en/opus-2019-12-05.zip	opus-2019-12-05
-en	nl	https://object.pouta.csc.fi/OPUS-MT-models/en-nl/opus-2019-12-04.zip	opus-2019-12-04
-pt	en	https://object.pouta.csc.fi/OPUS-MT-models/pt-en/opus-2019-12-05.zip	opus-2019-12-05
-en	pt	https://object.pouta.csc.fi/OPUS-MT-models/en-pt/opus-2019-12-04.zip	opus-2019-12-04
-pl	en	https://object.pouta.csc.fi/OPUS-MT-models/pl-en/opus-2019-12-18.zip	opus-2019-12-18
-en	pl	https://object.pouta.csc.fi/OPUS-MT-models/en-pl/opus-2019-12-04.zip	opus-2019-12-04
+# src, tgt, layout, huggingface repo, commit
+# layout ct2fast: config.json model.bin shared_vocabulary.txt source.spm target.spm
+# layout spmjson: config.json model.bin shared_vocabulary.json source.spm target.spm
+# layout argos: model.bin plus sentencepiece.model or bpe.model, vocab txt or json
+de	en	ct2fast	michaelfeil/ct2fast-opus-mt-de-en	15c30dc2a160
+en	de	ct2fast	michaelfeil/ct2fast-opus-mt-en-de	8ccfcb72178a
+fr	en	ct2fast	michaelfeil/ct2fast-opus-mt-fr-en	cb3b2d680bf3
+en	fr	ct2fast	michaelfeil/ct2fast-opus-mt-en-fr	55bcef187612
+es	en	ct2fast	michaelfeil/ct2fast-opus-mt-es-en	437f5ffc6c85
+en	es	ct2fast	michaelfeil/ct2fast-opus-mt-en-es	76ec296588e2
+it	en	spmjson	gaudi/opus-mt-it-en-ctranslate2	658294c1251f
+en	it	argos	etenszyn/argos-opus-mt-en-it-ct2	718e1e0a49e1
+nl	en	spmjson	gaudi/opus-mt-nl-en-ctranslate2	b3cf3a61c0c3
+en	nl	argos	etenszyn/argos-opus-mt-en-nl-ct2	e20a1f08079b
+pt	en	spmjson	gow-solucoes/opus-mt-pt-en-ct2	131b263a082b
+en	pt	argos	etenszyn/argos-opus-mt-en-pt-ct2	081ef4ce94c9
+pl	en	spmjson	gaudi/opus-mt-pl-en-ctranslate2	5085ab45776a
+en	pl	argos	etenszyn/argos-opus-mt-en-pl-ct2	fdf01c95a973
