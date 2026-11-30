@@ -20,6 +20,19 @@ func (s *Server) adminPage(w http.ResponseWriter, _ *http.Request) {
 	s.file(w, "admin/index.html", "text/html; charset=utf-8")
 }
 
+func (s *Server) adminAsset(w http.ResponseWriter, r *http.Request) {
+	switch r.PathValue("file") {
+	case "maplibre-gl.js":
+		s.file(w, "admin/assets/maplibre-gl.js", "text/javascript; charset=utf-8")
+	case "maplibre-gl.css":
+		s.file(w, "admin/assets/maplibre-gl.css", "text/css; charset=utf-8")
+	case "world-a2.json":
+		s.file(w, "admin/assets/world-a2.json", "application/json")
+	default:
+		s.notFound(w, r)
+	}
+}
+
 func (s *Server) favicon(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "image/svg+xml")
 	_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><ellipse cx="34" cy="34" rx="18" ry="12" fill="#2f6fed"/><polygon points="10,34 22,24 22,44" fill="#f2c14e"/></svg>`))

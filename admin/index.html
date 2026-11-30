@@ -4,35 +4,180 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dory admin</title>
+<link rel="stylesheet" href="/admin/assets/maplibre-gl.css">
 <style>
-  body { margin:0; font:16px/1.45 ui-sans-serif, system-ui, sans-serif; color:#142033; background:#f6f7fb; }
-  header, main { max-width:980px; margin:0 auto; padding:16px; }
-  h1 { margin:0; }
-  nav button, button { font:inherit; margin:0 6px 6px 0; }
-  section { background:#fff; border-radius:12px; padding:14px; margin:12px 0; }
-  table { border-collapse:collapse; width:100%; }
-  th, td { text-align:left; padding:4px 6px; border-bottom:1px solid #e4e7ef; vertical-align:top; }
-  input, textarea, select { font:inherit; width:100%; margin:4px 0 8px; }
-  .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  .hide { display:none; }
-  canvas { width:100%; height:280px; background:#e7f2fb; border-radius:8px; }
-  pre { white-space:pre-wrap; }
+  :root {
+    --bg: #0b1020;
+    --bg-2: #121933;
+    --card: #171f3a;
+    --line: #2a355c;
+    --text: #e8eefc;
+    --muted: #93a0c4;
+    --accent: #6d95ff;
+    --accent-2: #7ee0c6;
+    --danger: #f08a96;
+    --warn: #f0c674;
+    --shadow: 0 18px 50px rgba(0, 0, 0, .28);
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--text);
+    background:
+      radial-gradient(1200px 500px at 10% -10%, rgba(109, 149, 255, .18), transparent 55%),
+      radial-gradient(900px 400px at 100% 0%, rgba(126, 224, 198, .08), transparent 50%),
+      var(--bg);
+    font: 15px/1.45 ui-sans-serif, system-ui, sans-serif;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .hide { display: none !important; }
+  .gate {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+  }
+  .card {
+    background: rgba(23, 31, 58, .92);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .login-card { width: min(420px, 100%); padding: 28px; }
+  .mark {
+    width: 44px; height: 44px; border-radius: 14px;
+    display: grid; place-items: center;
+    background: linear-gradient(160deg, #6d95ff, #2a4db3);
+    margin-bottom: 14px;
+  }
+  h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: -.03em; }
+  h2 { margin: 0 0 12px; font-size: 18px; letter-spacing: -.02em; }
+  .muted { color: var(--muted); }
+  label { display: block; margin: 12px 0 6px; color: var(--muted); font-size: 13px; }
+  input, select {
+    width: 100%;
+    background: #0e152c;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  input:focus, select:focus { outline: 2px solid rgba(109, 149, 255, .45); border-color: transparent; }
+  .btn {
+    border: 0;
+    border-radius: 10px;
+    padding: 10px 14px;
+    background: var(--accent);
+    color: #071022;
+    font-weight: 650;
+  }
+  .btn.ghost {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--line);
+  }
+  .btn.danger { background: transparent; color: var(--danger); border: 1px solid rgba(240, 138, 150, .45); }
+  .btn.small { padding: 6px 10px; font-size: 13px; }
+  .err { color: var(--danger); min-height: 1.2em; }
+  .shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+  aside {
+    padding: 18px 14px;
+    border-right: 1px solid var(--line);
+    background: rgba(10, 14, 28, .72);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .brand { display: flex; gap: 10px; align-items: center; padding: 4px 8px; }
+  .brand strong { display: block; }
+  nav { display: flex; flex-direction: column; gap: 4px; }
+  nav button {
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: 10px;
+    padding: 9px 12px;
+    color: var(--muted);
+  }
+  nav button[aria-current="page"] { background: #243056; color: var(--text); }
+  .aside-foot { margin-top: auto; padding: 8px; display: grid; gap: 8px; }
+  main { padding: 22px 26px 40px; max-width: 1180px; }
+  .flash {
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(126, 224, 198, .12);
+    border: 1px solid rgba(126, 224, 198, .35);
+    word-break: break-all;
+  }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .stat { padding: 14px 16px; }
+  .stat b { display: block; font-size: 26px; letter-spacing: -.03em; }
+  .panel { padding: 16px 18px; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 550; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+  .bars { display: grid; gap: 6px; }
+  .bar-row { display: grid; grid-template-columns: 92px 1fr 48px; gap: 8px; align-items: center; font-size: 13px; }
+  .bar { height: 8px; border-radius: 99px; background: #243056; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  .split { display: grid; grid-template-columns: 1.4fr .8fr; gap: 14px; }
+  .geo-map { height: 460px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+  .geo-legend { margin-top: 8px; font-size: 13px; }
+  .maplibregl-popup-content {
+    background: #171f3a;
+    color: var(--text);
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+  }
+  .maplibregl-popup-tip { border-top-color: #171f3a !important; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+  .pill {
+    display: inline-block;
+    border-radius: 99px;
+    padding: 2px 8px;
+    font-size: 12px;
+    background: #243056;
+  }
+  .pill.ok { background: rgba(126, 224, 198, .16); color: var(--accent-2); }
+  .pill.bad { background: rgba(240, 138, 150, .16); color: var(--danger); }
+  .kv { display: grid; grid-template-columns: 160px 1fr; gap: 6px 12px; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; }
+    aside { border-right: 0; border-bottom: 1px solid var(--line); }
+    nav { flex-direction: row; flex-wrap: wrap; }
+    .stats, .split, .settings, .row2 { grid-template-columns: 1fr; }
+    main { padding: 16px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>Dory admin</h1>
-  <p id="who"></p>
-</header>
-<main>
-  <section id="login">
-    <h2>Sign in</h2>
-    <input id="user" placeholder="user" autocomplete="username">
-    <input id="pass" placeholder="password" type="password" autocomplete="current-password">
-    <button id="signin" type="button">Sign in</button>
-    <p id="loginerr"></p>
-  </section>
-  <div id="app" class="hide">
+<div id="login" class="gate">
+  <form class="card login-card" id="loginform">
+    <div class="mark" aria-hidden="true">
+      <svg width="26" height="18" viewBox="0 0 64 44"><ellipse cx="36" cy="22" rx="20" ry="13" fill="#e8eefc"/><polygon points="6,22 22,10 22,34" fill="#f0c674"/></svg>
+    </div>
+    <h1>Dory</h1>
+    <p class="muted">Operator console. Country counts come from Cloudflare only when a request passed the tunnel.</p>
+    <label for="user">User</label>
+    <input id="user" autocomplete="username" required>
+    <label for="pass">Password</label>
+    <input id="pass" type="password" autocomplete="current-password" required>
+    <p class="err" id="loginerr"></p>
+    <button class="btn" id="signin" type="submit">Sign in</button>
+  </form>
+</div>
+<div id="app" class="shell hide">
+  <aside>
+    <div class="brand">
+      <div class="mark" aria-hidden="true"><svg width="22" height="16" viewBox="0 0 64 44"><ellipse cx="36" cy="22" rx="20" ry="13" fill="#e8eefc"/><polygon points="6,22 22,10 22,34" fill="#f0c674"/></svg></div>
+      <div><strong>Dory</strong><span class="muted">Admin</span></div>
+    </div>
     <nav>
       <button type="button" data-tab="usage">Usage</button>
       <button type="button" data-tab="map">Map</button>
@@ -41,28 +186,116 @@
       <button type="button" data-tab="log">Log</button>
       <button type="button" data-tab="settings">Settings</button>
       <button type="button" data-tab="engine">Engine</button>
-      <button id="signout" type="button">Sign out</button>
     </nav>
-    <section id="usage"><h2>Usage</h2><div id="usagebody"></div></section>
-    <section id="map" class="hide"><h2>Countries</h2><p>Country codes come from CF-IPCountry and only when CF-Ray is present. Local calls are LOCAL.</p><canvas id="chart" width="900" height="280"></canvas><div id="mapbody"></div></section>
-    <section id="tokens" class="hide"><h2>Tokens</h2><div class="row"><input id="tname" placeholder="name"><input id="tnote" placeholder="note"></div><button id="tcreate" type="button">Create</button><pre id="tsecret"></pre><div id="tlist"></div></section>
-    <section id="requests" class="hide"><h2>Access requests</h2><div id="rlist"></div></section>
-    <section id="log" class="hide"><h2>Recent requests</h2><p>Text is not stored unless the privacy toggle is on, and then only until its TTL.</p><div id="logbody"></div></section>
-    <section id="settings" class="hide"><h2>Settings</h2><p>A 4-core host should keep worker threads at 1. Raising them is an operator choice.</p><form id="sform"></form><button id="ssave" type="button">Save</button></section>
-    <section id="engine" class="hide"><h2>Engine</h2><pre id="eng"></pre></section>
-  </div>
-</main>
+    <div class="aside-foot">
+      <span id="who" class="muted"></span>
+      <button class="btn ghost" id="signout" type="button">Sign out</button>
+    </div>
+  </aside>
+  <main>
+    <div id="flash" class="flash hide"></div>
+    <section id="usage" class="panel">
+      <h2>Usage</h2>
+      <div class="stats" id="usagestats"></div>
+      <div class="bars" id="usagebars"></div>
+      <div id="usagebody"></div>
+    </section>
+    <section id="map" class="hide">
+      <div class="split">
+        <div class="panel">
+          <h2>Where requests come from</h2>
+          <p class="muted">ISO alpha-2 from <code>CF-IPCountry</code>, trusted only when <code>CF-Ray</code> is present. Local calls stay <code>LOCAL</code> and are not drawn on the map. Shapes are the same public-domain country outlines CoGS uses. The renderer is MapLibre GL (BSD). No tile server.</p>
+          <div id="geomap" class="geo-map" role="img" aria-label="World request map"></div>
+          <p class="geo-legend muted" id="geolegend"></p>
+        </div>
+        <div class="panel">
+          <h2>Counts</h2>
+          <div id="mapbody"></div>
+        </div>
+      </div>
+    </section>
+    <section id="tokens" class="panel hide">
+      <h2>Tokens</h2>
+      <div class="row2">
+        <div><label for="tname">Name</label><input id="tname" placeholder="reader"></div>
+        <div><label for="tnote">Note</label><input id="tnote" placeholder="optional"></div>
+      </div>
+      <p><button class="btn" id="tcreate" type="button">Create token</button></p>
+      <div id="tlist"></div>
+    </section>
+    <section id="requests" class="panel hide">
+      <h2>Access requests</h2>
+      <div id="rlist"></div>
+    </section>
+    <section id="log" class="panel hide">
+      <h2>Recent requests</h2>
+      <p class="muted">Text is not stored unless the privacy toggle is on, and then only until its TTL.</p>
+      <div id="logbody"></div>
+    </section>
+    <section id="settings" class="panel hide">
+      <h2>Settings</h2>
+      <p class="muted">A 4-core host should keep worker threads at 1. FLOAT32 decode is the path that runs on this machine.</p>
+      <form id="sform" class="settings"></form>
+      <p><button class="btn" id="ssave" type="button">Save settings</button></p>
+    </section>
+    <section id="engine" class="panel hide">
+      <h2>Engine</h2>
+      <div id="eng"></div>
+    </section>
+  </main>
+</div>
+<script src="/admin/assets/maplibre-gl.js"></script>
 <script>
 let csrf = "";
+let map, mapReady = false, world, popup, hover = "", pendingCounts = {};
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const regions = new Intl.DisplayNames(["en"], { type: "region" });
+const labels = {
+  cache_ttl_seconds: "Cache TTL (seconds)",
+  max_text_chars: "Max characters per item",
+  max_batch: "Max batch size",
+  worker_intra: "Worker threads",
+  worker_inter: "Queue slots in flight",
+  nice_level: "Nice level",
+  queue_length: "Queue length",
+  default_req_per_min: "Default requests / minute",
+  default_daily_chars: "Default daily characters",
+  default_monthly_chars: "Default monthly characters",
+  maintenance: "Maintenance mode",
+  anon_enabled: "Anonymous try-it",
+  privacy_log_text: "Store request text",
+  privacy_ttl_seconds: "Stored text TTL (seconds)",
+  enabled_langs: "Enabled languages",
+  default_target: "Default target",
+  anon_req_per_hour: "Anonymous requests / hour",
+  anon_chars_per_hour: "Anonymous characters / hour",
+  request_timeout_seconds: "Request timeout (seconds)"
+};
+const toggles = new Set(["maintenance", "anon_enabled", "privacy_log_text"]);
+
 async function api(path, opt) {
   opt = opt || {};
-  opt.headers = Object.assign({"content-type":"application/json"}, opt.headers || {});
+  opt.headers = Object.assign({ "content-type": "application/json" }, opt.headers || {});
   if (csrf && opt.method && opt.method !== "GET") opt.headers["X-CSRF-Token"] = csrf;
   const res = await fetch(path, opt);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw body;
   return body;
+}
+function flash(text) {
+  const el = $("flash");
+  if (!text) { el.classList.add("hide"); el.textContent = ""; return; }
+  el.textContent = text;
+  el.classList.remove("hide");
+}
+function show(tab) {
+  document.querySelectorAll("main section").forEach((s) => s.classList.add("hide"));
+  $(tab).classList.remove("hide");
+  document.querySelectorAll("nav button").forEach((b) => b.removeAttribute("aria-current"));
+  const btn = document.querySelector(`nav button[data-tab="${tab}"]`);
+  if (btn) btn.setAttribute("aria-current", "page");
+  load(tab);
 }
 async function boot() {
   try {
@@ -71,114 +304,193 @@ async function boot() {
     $("login").classList.add("hide");
     $("app").classList.remove("hide");
     $("who").textContent = me.user;
-    load("usage");
+    show("usage");
   } catch (e) { /* signed out */ }
 }
-document.querySelectorAll("nav button[data-tab]").forEach(btn => {
-  btn.onclick = () => {
-    document.querySelectorAll("#app section").forEach(s => s.classList.add("hide"));
-    $(btn.dataset.tab).classList.remove("hide");
-    load(btn.dataset.tab);
-  };
-});
-$("signin").onclick = async () => {
+document.querySelectorAll("nav button[data-tab]").forEach((btn) => { btn.onclick = () => show(btn.dataset.tab); });
+$("loginform").onsubmit = async (ev) => {
+  ev.preventDefault();
   try {
-    const body = await api("/admin/login", {method:"POST", body: JSON.stringify({user:$("user").value, password:$("pass").value})});
+    const body = await api("/admin/login", { method: "POST", body: JSON.stringify({ user: $("user").value, password: $("pass").value }) });
     csrf = body.csrf;
     $("loginerr").textContent = "";
     boot();
   } catch (e) { $("loginerr").textContent = (e.error && e.error.message) || "sign-in failed"; }
 };
-$("signout").onclick = async () => { await api("/admin/logout", {method:"POST", body:"{}"}); location.reload(); };
+$("signout").onclick = async () => { await api("/admin/logout", { method: "POST", body: "{}" }); location.reload(); };
+
+function table(headers, rows) {
+  return "<table><tr>" + headers.map((h) => `<th>${esc(h)}</th>`).join("") + "</tr>" + rows.join("") + "</table>";
+}
 async function load(tab) {
   if (tab === "usage") {
     const u = await api("/admin/api/usage");
-    $("usagebody").innerHTML = "<table><tr><th>Day</th><th>Requests</th><th>Chars</th><th>Hits</th></tr>" +
-      u.days.map(d => `<tr><td>${d.day}</td><td>${d.requests}</td><td>${d.chars}</td><td>${d.hits}</td></tr>`).join("") + "</table>";
+    const days = u.days || [];
+    const last = days[days.length - 1] || { requests: 0, chars: 0, hits: 0 };
+    const rate = last.requests ? Math.round(100 * last.hits / last.requests) : 0;
+    $("usagestats").innerHTML = [
+      ["Requests", last.requests],
+      ["Characters", last.chars],
+      ["Cache hits", last.hits],
+      ["Hit rate", rate + "%"]
+    ].map(([k, v]) => `<div class="card stat"><span class="muted">${k}</span><b>${esc(v)}</b></div>`).join("");
+    const max = Math.max(1, ...days.map((d) => d.requests));
+    $("usagebars").innerHTML = days.slice(-14).map((d) => `<div class="bar-row"><span>${esc(d.day)}</span><div class="bar"><span style="width:${Math.round(100 * d.requests / max)}%"></span></div><span>${d.requests}</span></div>`).join("");
+    $("usagebody").innerHTML = table(["Day", "Requests", "Chars", "Hits"], days.map((d) => `<tr><td>${esc(d.day)}</td><td>${d.requests}</td><td>${d.chars}</td><td>${d.hits}</td></tr>`));
   }
   if (tab === "map") {
     const c = await api("/admin/api/countries");
-    draw(c.countries || []);
-    $("mapbody").innerHTML = "<table><tr><th>Country</th><th>Requests</th></tr>" +
-      (c.countries||[]).map(x => `<tr><td>${x.country}</td><td>${x.n}</td></tr>`).join("") + "</table>";
+    const rows = c.countries || [];
+    $("mapbody").innerHTML = table(["Country", "Requests"], rows.map((x) => `<tr><td>${esc(placeName(x.country))}</td><td>${x.n}</td></tr>`));
+    drawMap(rows);
   }
   if (tab === "tokens") {
     const t = await api("/admin/api/tokens");
-    $("tlist").innerHTML = "<table><tr><th>Prefix</th><th>Name</th><th>Enabled</th><th></th></tr>" +
-      t.tokens.map(x => `<tr><td>${x.prefix}…</td><td>${x.name}</td><td>${x.enabled}</td><td>
-        <button data-revoke="${x.id}">Revoke</button>
-        <button data-rotate="${x.id}">Rotate</button></td></tr>`).join("") + "</table>";
-    $("tlist").querySelectorAll("button").forEach(b => b.onclick = async () => {
-      if (b.dataset.revoke) await api("/admin/api/tokens/"+b.dataset.revoke+"/revoke", {method:"POST", body:"{}"});
+    $("tlist").innerHTML = table(["Prefix", "Name", "Enabled", "Last country", ""], (t.tokens || []).map((x) => `<tr><td><code>${esc(x.prefix)}…</code></td><td>${esc(x.name)}<div class="muted">${esc(x.note || "")}</div></td><td>${x.enabled ? "yes" : "no"}</td><td>${esc(x.last_used_country || "")}</td><td class="actions"><button class="btn ghost small" data-revoke="${esc(x.id)}">Revoke</button><button class="btn ghost small" data-rotate="${esc(x.id)}">Rotate</button></td></tr>`));
+    $("tlist").querySelectorAll("button").forEach((b) => b.onclick = async () => {
+      if (b.dataset.revoke) await api("/admin/api/tokens/" + b.dataset.revoke + "/revoke", { method: "POST", body: "{}" });
       if (b.dataset.rotate) {
-        const out = await api("/admin/api/tokens/"+b.dataset.rotate+"/rotate", {method:"POST", body:"{}"});
-        $("tsecret").textContent = "New token (shown once): " + out.token;
+        const out = await api("/admin/api/tokens/" + b.dataset.rotate + "/rotate", { method: "POST", body: "{}" });
+        flash("New token, shown once: " + out.token);
       }
       load("tokens");
     });
   }
   if (tab === "requests") {
     const r = await api("/admin/api/requests");
-    $("rlist").innerHTML = (r.requests||[]).map(x => `<p><b>${x.name}</b> (${x.status}) ${x.note||""} ${x.contact||""}
-      ${x.status==="pending" ? `<button data-yes="${x.id}">Approve</button> <button data-no="${x.id}">Deny</button>` : ""}</p>`).join("");
-    $("rlist").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    const rows = r.requests || [];
+    $("rlist").innerHTML = rows.length ? rows.map((x) => `<article class="card" style="padding:12px;margin:8px 0"><strong>${esc(x.name)}</strong> <span class="pill">${esc(x.status)}</span><div class="muted">${esc(x.note || "")} ${esc(x.contact || "")}</div>${x.status === "pending" ? `<p class="actions"><button class="btn small" data-yes="${esc(x.id)}">Approve</button><button class="btn ghost small" data-no="${esc(x.id)}">Deny</button></p>` : ""}</article>`).join("") : `<p class="muted">No requests.</p>`;
+    $("rlist").querySelectorAll("button").forEach((b) => b.onclick = async () => {
       const id = b.dataset.yes || b.dataset.no;
-      const path = "/admin/api/requests/"+id+"/"+(b.dataset.yes?"approve":"deny");
-      const out = await api(path, {method:"POST", body:"{}"});
-      if (out.token) $("tsecret").textContent = "Approved token (shown once): " + out.token + " claim " + out.claim_url;
+      const path = "/admin/api/requests/" + id + "/" + (b.dataset.yes ? "approve" : "deny");
+      const out = await api(path, { method: "POST", body: "{}" });
+      if (out.token) flash("Approved token, shown once: " + out.token + "  claim " + out.claim_url);
       load("requests");
     });
   }
   if (tab === "log") {
     const l = await api("/admin/api/log");
-    $("logbody").textContent = JSON.stringify(l.entries, null, 2);
+    const rows = l.entries || [];
+    $("logbody").innerHTML = table(["When", "Token", "Country", "Path", "Pair", "Chars", "Hit", "Status"], rows.map((x) => `<tr><td>${esc(x.ts)}</td><td>${esc(x.token_prefix || x.kind || "")}</td><td>${esc(x.country)}</td><td>${esc(x.path)}</td><td>${esc((x.source || "") + "→" + (x.target || ""))}</td><td>${x.chars || 0}</td><td>${x.cache_hit ? "yes" : ""}</td><td>${x.status}</td></tr>`));
   }
   if (tab === "settings") {
     const s = await api("/admin/api/settings");
     const form = $("sform");
     form.innerHTML = "";
-    Object.keys(s.settings).forEach(k => {
+    const keys = Object.keys(labels).filter((k) => k in s.settings).concat(Object.keys(s.settings).filter((k) => !(k in labels)));
+    keys.forEach((k) => {
       const lab = document.createElement("label");
-      lab.textContent = k;
-      const input = document.createElement("input");
+      lab.textContent = labels[k] || k;
+      let input;
+      if (toggles.has(k)) {
+        input = document.createElement("select");
+        input.innerHTML = `<option value="0">Off</option><option value="1">On</option>`;
+        input.value = s.settings[k] === "1" || s.settings[k] === "true" ? "1" : "0";
+      } else {
+        input = document.createElement("input");
+        input.value = s.settings[k];
+      }
       input.name = k;
-      input.value = s.settings[k];
       lab.appendChild(input);
       form.appendChild(lab);
     });
   }
   if (tab === "engine") {
-    $("eng").textContent = JSON.stringify(await api("/admin/api/engine"), null, 2);
+    const e = await api("/admin/api/engine");
+    const ready = !!e.models_ready;
+    $("eng").innerHTML = `<p><span class="pill ${ready ? "ok" : "bad"}">${esc(e.state || "unknown")}</span></p><div class="kv"><span class="muted">Models ready</span><span>${ready ? "yes" : "no"}</span><span class="muted">Loaded</span><span>${esc((e.loaded || []).join(", ") || "none")}</span><span class="muted">In flight</span><span>${e.inflight || 0}</span><span class="muted">Queue</span><span>${e.queue_depth || 0}</span><span class="muted">Last error</span><span>${esc(e.last_error || "none")}</span></div>`;
   }
 }
 $("tcreate").onclick = async () => {
-  const out = await api("/admin/api/tokens", {method:"POST", body: JSON.stringify({name:$("tname").value, note:$("tnote").value})});
-  $("tsecret").textContent = "Token (shown once): " + out.token;
+  const out = await api("/admin/api/tokens", { method: "POST", body: JSON.stringify({ name: $("tname").value, note: $("tnote").value }) });
+  flash("Token, shown once: " + out.token);
   load("tokens");
 };
 $("ssave").onclick = async () => {
   const body = {};
-  $("sform").querySelectorAll("input").forEach(el => body[el.name] = el.value);
-  await api("/admin/api/settings", {method:"PATCH", body: JSON.stringify(body)});
+  $("sform").querySelectorAll("input, select").forEach((el) => { body[el.name] = el.value; });
+  await api("/admin/api/settings", { method: "PATCH", body: JSON.stringify(body) });
+  flash("Settings saved.");
   load("settings");
 };
-const dots = {DE:[10,50], FR:[2,52], ES:[-4,60], IT:[12,58], NL:[5,48], PT:[-8,62], PL:[19,48], US:[-100,40], GB:[-2,54], LOCAL:[0,0]};
-function draw(rows) {
-  const c = $("chart");
-  const g = c.getContext("2d");
-  g.clearRect(0,0,c.width,c.height);
-    const max = Math.max(1, ...rows.map(r => r.n));
-  rows.forEach(r => {
-    const p = dots[r.country] || [((r.country.charCodeAt(0)||40)-70), 30];
-    const x = (p[0] + 180) * (c.width/360);
-    const y = (90 - p[1]) * (c.height/180);
-    g.beginPath();
-    g.fillStyle = "#2f6fed";
-    g.arc(x, y, 6 + 18*(r.n/max), 0, Math.PI*2);
-    g.fill();
-    g.fillStyle = "#142033";
-    g.fillText(r.country+" "+r.n, x+8, y);
-  });
+
+function placeName(code) {
+  if (!code || code === "LOCAL") return code || "";
+  try { return regions.of(code) + " (" + code + ")"; } catch (e) { return code; }
+}
+function countsOf(rows) {
+  const counts = {};
+  rows.forEach((r) => { if (r.country && r.country !== "LOCAL") counts[r.country] = r.n; });
+  return counts;
+}
+function enrich(counts) {
+  return {
+    type: "FeatureCollection",
+    features: world.features.map((f) => {
+      const iso2 = f.id || (f.properties && f.properties.iso2) || "";
+      return { type: "Feature", id: iso2, geometry: f.geometry, properties: { iso2, name: (f.properties && f.properties.name) || "", req_count: counts[iso2] || 0 } };
+    })
+  };
+}
+const fillColor = ["interpolate", ["linear"], ["get", "req_count"], 0, "rgba(255,255,255,0.05)", 1, "rgba(109,149,255,0.55)", 5, "rgba(109,149,255,0.78)", 25, "rgba(126,224,198,0.92)"];
+async function drawMap(rows) {
+  pendingCounts = countsOf(rows);
+  const max = Math.max(1, ...Object.values(pendingCounts), 0);
+  $("geolegend").textContent = "Highest country count " + max + ". LOCAL is listed beside the map, not drawn.";
+  if (!world) world = await fetch("/admin/assets/world-a2.json").then((r) => r.json());
+  if (!map) {
+    map = new maplibregl.Map({
+      container: "geomap",
+      style: { version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": "#070b16" } }] },
+      center: [10, 20],
+      zoom: 1.15,
+      minZoom: 0.8,
+      maxZoom: 6,
+      attributionControl: false
+    });
+    popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12 });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    map.on("load", () => {
+      map.addSource("countries", { type: "geojson", data: enrich(pendingCounts) });
+      map.addLayer({ id: "countries-fill", type: "fill", source: "countries", paint: { "fill-color": fillColor, "fill-opacity": 0.95 } });
+      map.addLayer({ id: "countries-line", type: "line", source: "countries", paint: { "line-color": "rgba(255,255,255,0.16)", "line-width": 0.6 } });
+      map.addLayer({ id: "countries-hover", type: "line", source: "countries", paint: { "line-color": "#7ee0c6", "line-width": 2 }, filter: ["==", ["get", "iso2"], ""] });
+      mapReady = true;
+      bindMap();
+    });
+    return;
+  }
+  if (mapReady) {
+    map.getSource("countries").setData(enrich(pendingCounts));
+    bindMap();
+  }
+}
+function bindMap() {
+  if (!map || !mapReady) return;
+  map.off("mousemove", onMove);
+  map.off("mouseleave", onLeave);
+  map.on("mousemove", onMove);
+  map.on("mouseleave", onLeave);
+}
+function onMove(e) {
+  const feats = map.queryRenderedFeatures(e.point, { layers: ["countries-fill"] });
+  if (!feats.length) { onLeave(); return; }
+  const f = feats[0].properties || {};
+  const iso2 = f.iso2 || "";
+  map.getCanvas().style.cursor = "pointer";
+  if (hover !== iso2) {
+    hover = iso2;
+    map.setFilter("countries-hover", ["==", ["get", "iso2"], iso2]);
+  }
+  const name = f.name || placeName(iso2);
+  popup.setLngLat(e.lngLat).setHTML(`<strong>${esc(name)}</strong> <span class="muted">${esc(iso2)}</span><br>${f.req_count || 0} requests<br><span class="muted">CF-IPCountry</span>`).addTo(map);
+}
+function onLeave() {
+  if (!map) return;
+  map.getCanvas().style.cursor = "";
+  hover = "";
+  if (map.getLayer("countries-hover")) map.setFilter("countries-hover", ["==", ["get", "iso2"], ""]);
+  popup && popup.remove();
 }
 boot();
 </script>

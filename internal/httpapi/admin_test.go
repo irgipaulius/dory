@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -37,5 +39,23 @@ func TestAdminLoginLockoutAndSession(t *testing.T) {
 	code, _, _ = l2.doClient(t, c2, http.MethodGet, "/admin/api/tokens", "", nil, nil)
 	if code != http.StatusForbidden {
 		t.Fatalf("after logout %d", code)
+	}
+}
+
+func TestAdminMapAssets(t *testing.T) {
+	l := newLab(t, &fakeEngine{ready: true})
+	res, err := http.Get(l.srv.URL + "/admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	page := string(raw)
+	if res.StatusCode != 200 || !strings.Contains(page, "/admin/assets/maplibre-gl.js") || !strings.Contains(page, "world-a2.json") {
+		t.Fatalf("admin shell %d", res.StatusCode)
+	}
+	code, body, _ := l.do(t, http.MethodGet, "/admin/assets/world-a2.json", "", nil)
+	if code != 200 || body["type"] != "FeatureCollection" {
+		t.Fatalf("world %d %v", code, body["type"])
 	}
 }

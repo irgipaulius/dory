@@ -81,6 +81,7 @@ func (s *Server) routes() {
 	mux.HandleFunc("POST /admin/logout", s.logout)
 	mux.HandleFunc("GET /admin", s.adminPage)
 	mux.HandleFunc("GET /admin/", s.adminPage)
+	mux.HandleFunc("GET /admin/assets/{file}", s.adminAsset)
 	mux.HandleFunc("GET /admin/api/me", s.adminMe)
 	mux.HandleFunc("GET /admin/api/usage", s.adminUsage)
 	mux.HandleFunc("GET /admin/api/countries", s.adminCountries)
