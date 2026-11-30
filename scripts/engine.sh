@@ -162,6 +162,13 @@ build_ct2() {
 		return 1
 		;;
 	esac
+	# A non-recursive clone leaves these empty; cmake then dies with
+	# "does not contain a CMakeLists.txt file". Skip unused CUDA/test/CLI
+	# submodules (cutlass, thrust, ruy, googletest, cxxopts).
+	if ! git -C "$src" submodule update --init third_party/spdlog third_party/cpu_features; then
+		echo "engine: failed to fetch CTranslate2 submodules (spdlog, cpu_features)" >&2
+		return 1
+	fi
 	build="$src/build"
 	rm -rf "$build"
 	cmake -S "$src" -B "$build" -G Ninja \
